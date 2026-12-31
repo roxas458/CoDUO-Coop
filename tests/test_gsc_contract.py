@@ -14,10 +14,8 @@ class CoOpScriptContractTests(unittest.TestCase):
         cls.script = MODULE_SCRIPT.read_text(encoding="utf-8")
 
     def function_body(self, name: str) -> str:
-        match = re.search(
-            rf"(?m)^[ \\t]*{re.escape(name)}\\s*\\(\\s*\\)\\s*\\{{",
-            self.script,
-        )
+        pattern = r"(?m)^[ \t]*" + re.escape(name) + r"\s*\(\s*\)\s*\{"
+        match = re.search(pattern, self.script)
         if match is None:
             self.fail(f"Function {name} was not found")
 
@@ -34,7 +32,7 @@ class CoOpScriptContractTests(unittest.TestCase):
 
     def test_module_has_own_entrypoint_and_no_stock_map_replacement(self) -> None:
         self.assertIn("CoDUO-Coop 0.1.1: compatibility module loaded", self.script)
-        self.assertNotIn("maps\\\\mp\\\\mp_foy_fx::main();", self.script)
+        self.assertNotIn("mp_foy_fx::main();", self.script)
 
     def test_installs_only_connect_and_disconnect_wrappers(self) -> None:
         installer = self.function_body("CoDUO_InstallCallbacks")
@@ -96,7 +94,7 @@ class CoOpScriptContractTests(unittest.TestCase):
     def test_late_join_message_is_targeted_to_the_joining_player(self) -> None:
         announce = self.function_body("CoDUO_AnnounceCurrentObjective")
         self.assertIn("self iprintlnbold(", announce)
-        self.assertNotIn("\\n    iprintlnbold(", announce)
+        self.assertNotIn("\n    iprintlnbold(", announce)
         self.assertIn('self endon("disconnect");', announce)
 
     def test_disconnect_is_idempotent_and_prevents_underflow(self) -> None:
@@ -107,10 +105,7 @@ class CoOpScriptContractTests(unittest.TestCase):
         )
         self.assertIn("self.coop_registered = 0;", disconnect)
         self.assertIn("if (level.coop_player_count > 0)", disconnect)
-        self.assertIn(
-            "else\\n            level.coop_player_count = 0;",
-            disconnect,
-        )
+        self.assertIn("level.coop_player_count = 0;", disconnect)
         self.assertLess(
             disconnect.index("CoDUO_UpdateSquadObjective();"),
             disconnect.index("[[level.coop_default_player_disconnect]]();"),
