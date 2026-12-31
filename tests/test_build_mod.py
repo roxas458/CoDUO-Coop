@@ -91,9 +91,20 @@ layout_images()
     def test_rejects_stock_map_without_main_function(self) -> None:
         bad_stock = self.root / "bad_main.pk3"
         with zipfile.ZipFile(bad_stock, "w") as archive:
-            archive.writestr(STOCK_MAP_SCRIPT, "not_a_map_script() {}")
+            archive.writestr(
+                STOCK_MAP_SCRIPT,
+                'not_a_map_script() {}\\nmaps\\\\mp\\\\_load::main();\\nlayout_images() {}',
+            )
 
         with self.assertRaisesRegex(ValueError, "does not contain a main"):
+            build_archive(self.source, self.root / "out.pk3", bad_stock)
+
+    def test_rejects_non_stock_mp_foy_script(self) -> None:
+        bad_stock = self.root / "not_stock.pk3"
+        with zipfile.ZipFile(bad_stock, "w") as archive:
+            archive.writestr(STOCK_MAP_SCRIPT, "main() {}")
+
+        with self.assertRaisesRegex(ValueError, "does not look like the stock UO map"):
             build_archive(self.source, self.root / "out.pk3", bad_stock)
 
     def test_rejects_project_override_of_stock_map_script(self) -> None:
