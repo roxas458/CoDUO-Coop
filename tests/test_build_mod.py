@@ -19,18 +19,17 @@ from build_mod import (  # noqa: E402
 
 
 class BuildModTests(unittest.TestCase):
-    STOCK_SCRIPT = (
-        "main()\n"
-        "{\n"
-        "    level thread maps\\mp\\mp_foy_fx::main();\n"
-        "    maps\\mp\\_load::main();\n"
-        "}\n"
-        "\n"
-        "layout_images()\n"
-        "{\n"
-        "    game[\\\"layoutimage\\\"] = \\\"mp_foy\\\";\n"
-        "}\n"
-    )
+    STOCK_SCRIPT = r"""main()
+{
+    level thread maps\mp\mp_foy_fx::main();
+    maps\mp\_load::main();
+}
+
+layout_images()
+{
+    game["layoutimage"] = "mp_foy";
+}
+"""
 
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
@@ -66,8 +65,8 @@ class BuildModTests(unittest.TestCase):
             self.assertIsNone(archive.testzip())
             patched = archive.read(STOCK_MAP_SCRIPT).decode("utf-8")
             self.assertIn(COOP_ENTRYPOINT, patched)
-            self.assertIn("maps\\mp\\mp_foy_fx::main();", patched)
-            self.assertIn("maps\\mp\\_load::main();", patched)
+            self.assertIn(r"maps\mp\mp_foy_fx::main();", patched)
+            self.assertIn(r"maps\mp\_load::main();", patched)
             self.assertIn("layout_images()", patched)
             self.assertEqual(
                 archive.getinfo(STOCK_MAP_SCRIPT).date_time,
