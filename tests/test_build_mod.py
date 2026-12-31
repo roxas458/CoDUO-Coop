@@ -42,6 +42,18 @@ class BuildModTests(unittest.TestCase):
             info = archive.getinfo("maps/mp/mp_foy.gsc")
             self.assertEqual(info.date_time, (1980, 1, 1, 0, 0, 0))
 
+    def test_project_map_script_is_included_in_pk3(self) -> None:
+        output = self.root / "CoDUO-Coop-project.pk3"
+
+        count = build_archive(PROJECT_ROOT / "mod", output)
+
+        self.assertEqual(count, 1)
+        with zipfile.ZipFile(output, "r") as archive:
+            self.assertIn("maps/mp/mp_foy.gsc", archive.namelist())
+            script = archive.read("maps/mp/mp_foy.gsc").decode("utf-8")
+            self.assertIn("CoDUO_PlayerConnect", script)
+            self.assertIn("CoDUO_PlayerDisconnect", script)
+
     def test_archive_entries_are_sorted(self) -> None:
         (self.source / "z_last.txt").write_text("last", encoding="utf-8")
         (self.source / "a_first.txt").write_text("first", encoding="utf-8")
