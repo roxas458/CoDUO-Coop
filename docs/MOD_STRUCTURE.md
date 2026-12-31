@@ -29,24 +29,43 @@ Run:
 
 ```powershell
 python tools/build_mod.py
+python -m unittest discover -s tests -v
 ```
 
-Custom source and output paths can be supplied:
+The default output is `dist/CoDUO-Coop.pk3`. Generated archives are ignored by
+Git and must not be committed.
 
-```powershell
-python tools/build_mod.py --source mod --output dist/CoDUO-Coop.pk3
-```
+## Current map-script entry point
 
-## Map-script smoke test
+The current test map is `mp_foy`. Its script performs the following steps:
 
-The initial script path is `maps/mp/mp_foy.gsc`. Its `main()` function emits
-a single on-screen message. It is intended only to verify that the custom
-map script is selected by the game's PK3 search order.
+1. Waits for the stock gametype's saved connect/disconnect callbacks.
+2. Stores the stock callbacks and installs CoDUO-Coop wrappers.
+3. Tracks a player when the player receives the `begin` event.
+4. Removes registered players from the server-side roster on disconnect.
+5. Completes the shared `Rally the Squad` session objective when two players
+   have joined; pauses it again if fewer than two remain.
 
-For an isolated test, put the archive in a dedicated mod directory (for
-example, `uo/LOADORDER/`) and select it through `fs_game`. Keep the original
-game archives untouched. Exact retail launch arguments must be confirmed on
-the target installation before being published as a supported procedure.
+The wrapper forwards to the original gametype callbacks. Damage and death
+callbacks are not modified.
+
+This is a multiplayer session test, not a converted single-player mission.
+The GSC source still needs to be compiled and tested on retail UO 1.51.
+
+## Isolated in-game test
+
+For the initial retail test:
+
+- Build the PK3 with the packager above.
+- Put it in a separate UO mod directory.
+- Select that directory with the game's `fs_game` setting.
+- Start the `mp_foy` multiplayer map with the intended stock UO 1.51
+  server/gametype.
+- Join with two clients and verify the objective transitions.
+
+Keep original game archives untouched. Exact retail launch arguments and
+archive load order must be confirmed on the target installation before being
+published as a supported procedure.
 
 ## Packaging boundary
 
