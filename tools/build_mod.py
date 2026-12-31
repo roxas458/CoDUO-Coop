@@ -67,6 +67,12 @@ def collect_files(source: Path) -> list[tuple[Path, str]]:
 
 def inject_coop_entrypoint(stock_script: str) -> str:
     """Add the CoDUO module call to the known stock mp_foy main() safely."""
+    main_match = re.search(r"(?im)^[ \t]*main\s*\(\s*\)\s*\{", stock_script)
+    if main_match is None:
+        raise ValueError(
+            f"Stock {STOCK_MAP_SCRIPT} does not contain a main() entry point"
+        )
+
     required_markers = (r"maps\mp\_load::main();", "layout_images()")
     missing = [marker for marker in required_markers if marker not in stock_script]
     if missing:
@@ -77,12 +83,6 @@ def inject_coop_entrypoint(stock_script: str) -> str:
 
     if COOP_ENTRYPOINT in stock_script:
         return stock_script
-
-    main_match = re.search(r"(?im)^[ \t]*main\s*\(\s*\)\s*\{", stock_script)
-    if main_match is None:
-        raise ValueError(
-            f"Stock {STOCK_MAP_SCRIPT} does not contain a main() entry point"
-        )
 
     newline = "\r\n" if "\r\n" in stock_script else "\n"
     insertion = newline + "\t" + COOP_ENTRYPOINT
