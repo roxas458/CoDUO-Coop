@@ -13,7 +13,7 @@ The archived tool README describes Graydiant and the expected game-path
 configuration. The tools are intended for the original Windows-era
 environment, so modern Windows compatibility must be tested separately.
 
-Reference: https://www.gamefront.com/games/call-of-duty-united-offensive/file/call-of-duty-united-offensive-map-and-mod-tools
+Reference: https://www.gamefront.com/games/call-of-duty-united-offensive-map-and-mod-tools
 
 ### GSC map scripts can override map-specific behaviour
 
@@ -141,13 +141,15 @@ objective and does not yet use a world trigger.
 - [x] Connect-time roster registration and disconnect bookkeeping added to the GSC source.
 - [x] Shared two-player objective state added to the GSC source.
 - [x] Static tests added for the source contract.
-- [ ] Run the Python unit tests on the current branch.
+- [x] Thirteen Python tests passed on a local mirror of the current committed source.
+- [x] The PK3 packager produced an archive containing `maps/mp/mp_foy.gsc`; ZIP CRC verification passed.
 - [ ] Compile and load the script in a legitimate retail UO 1.51 installation.
 - [ ] Verify callback ordering and stock menu behaviour on the retail server.
 - [ ] Verify two-client and disconnect behaviour on the retail server.
 
 A source-contract test checks strings and intended structure; it does not
-compile GSC and does not prove runtime compatibility.
+compile GSC and does not prove runtime compatibility. A local mirror was used
+because a fresh Git checkout was unavailable in the test environment.
 
 ## Current architecture decision
 
