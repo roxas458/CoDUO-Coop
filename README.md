@@ -31,7 +31,7 @@ ammunition, inventory, and player state.
 | Source-contract tests for GSC callbacks | Added |
 | `mp_foy` map-script entry point | Implemented |
 | Stock connect/disconnect callback forwarding | Implemented in source |
-| Player registration after `begin` | Implemented in source |
+| Player registration at connect-callback entry | Implemented in source |
 | Shared `Rally the Squad` objective | Implemented in source |
 | GSC compilation on retail UO 1.51 | Not yet verified |
 | Two-client retail server test | Not yet performed |
@@ -61,9 +61,15 @@ original game assets are included.
 ## First in-game test
 
 The current script is `mod/maps/mp/mp_foy.gsc`. It wraps the stock multiplayer
-connect/disconnect callbacks, tracks players after `begin`, and completes a
-shared test objective when two players have joined. If the count drops below
-two, the objective is paused again.
+connect/disconnect callbacks, registers each incoming connection once, and
+completes a shared test objective when two connections reach the callback. If
+the count drops below two, the objective is paused again. It does not add a
+second waiter for the stock `begin` event, so the original handler retains
+control of team and weapon menus.
+
+The counter currently tracks connections at callback entry, not proof that a
+client has fully spawned. That distinction will be added to the lifecycle
+system after the retail callback behaviour has been tested.
 
 This test is designed to verify the server-side player lifecycle and shared
 objective state. It does not add campaign AI, campaign missions, or a full
