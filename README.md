@@ -72,7 +72,7 @@ patching tool; each tester builds from their own lawful game installation.
 ## First in-game test
 
 The CoDUO module is `mod/maps/mp/_coduo_coop.gsc`. The build tool injects
-`level thread maps\\mp\\_coduo_coop::main();` into the existing stock
+`level thread maps\mp\_coduo_coop::main();` into the existing stock
 `maps/mp/mp_foy.gsc`. This preserves the map's original setup, including
 its original effects, vehicle, and layout functions; the repository no
 longer replaces the stock map script with a reduced custom file.
