@@ -56,7 +56,7 @@ mod/maps/mp/_coduo_coop.gsc
 
 The local packager reads the player's own stock `maps/mp/mp_foy.gsc` from
 the PK3 passed through `--stock-pk3`. It validates the map's `main()` and
-stock markers, injects one call to `maps\\mp\\_coduo_coop::main()` at the
+stock markers, injects one call to `maps\mp\_coduo_coop::main()` at the
 start of the existing main function, and packages that patched script beside
 the new CoDUO module.
 
@@ -120,7 +120,7 @@ module does not enforce the dedicated server's max-client setting.
 - [x] Per-player late-join objective message added.
 - [x] Local stock-map patcher added; it validates stock markers and injects
   the module call without storing original script material in the repository.
-- [x] Eighteen Python tests passed on a local mirror of the committed files,
+- [x] Nineteen Python tests passed on a local mirror of the committed files,
   using a synthetic stock-map fixture.
 - [ ] Build from the user's actual UO 1.51 PK3 containing
   `maps/mp/mp_foy.gsc`.
