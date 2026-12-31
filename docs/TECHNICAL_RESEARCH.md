@@ -4,40 +4,10 @@ This document records implementation choices and their evidence. It
 distinguishes researched engine behaviour from assumptions that still require
 a test in a legitimate retail United Offensive 1.51 installation.
 
-## Confirmed starting points
+## UO multiplayer callback contract
 
-### United Offensive modding tools exist
-
-Historical United Offensive map and mod tools were released for the game.
-The archived tool README describes Graydiant and the expected game-path
-configuration. The tools are intended for the original Windows-era
-environment, so modern Windows compatibility must be tested separately.
-
-Reference: https://www.gamefront.com/games/call-of-duty-united-offensive-map-and-mod-tools
-
-### GSC map scripts can override map-specific behaviour
-
-A United Offensive community tutorial documents map scripts located at
-`maps/mp/<mapname>.gsc`, with a `main()` entry point and script functions
-such as `getent`, `waittill`, `setorigin`, and `iprintlnbold`.
-
-A separate UO tutorial describes placing a later-loading PK3 in a dedicated
-mod directory selected with `fs_game`, and explains that load order determines
-which version of a map script is used.
-
-References:
-
-- https://www.moddb.com/games/call-of-duty-united-offensive/tutorials/teleporting-players
-- https://www.moddb.com/games/call-of-duty-united-offensive/tutorials/force316-radios-via-script
-- https://www.moddb.com/games/call-of-duty-united-offensive/tutorials/sounds-in-coduo
-
-These examples establish a plausible mod entry point; they do not prove that
-all single-player mission systems are available in the multiplayer runtime.
-
-### UO multiplayer callback contract
-
-The vcod CoD1/UO GSC research documents the five standard multiplayer
-callbacks and the level fields they dispatch through:
+The vcod CoD1/UO GSC research documents the standard multiplayer callbacks
+and the level fields they dispatch through:
 
 - `CodeCallback_PlayerConnect()` dispatches through
   `level.callbackPlayerConnect`.
@@ -46,136 +16,165 @@ callbacks and the level fields they dispatch through:
 - The gametype calls `SetupCallbacks()`, which stores the original handler
   pointers in `level.default_CallbackPlayerConnect` and
   `level.default_CallbackPlayerDisconnect`.
-- A level/map script can wrap a callback and still invoke the original
-  handler through the saved default pointer.
+- A map/level script can preserve those defaults, install a narrow wrapper,
+  and invoke the saved function pointer.
 
-The same research describes the CoD 1.1, 1.5, and United Offensive 1.51
-script/compiler family. It is the basis for using the same callback names in
-this prototype.
+The stock UO `dm.gsc` script reference also shows that
+`Callback_PlayerConnect()` waits for the player's `begin` event and then
+continues the normal team/weapon menu loop. The prototype therefore counts
+the connection at callback entry and immediately forwards to the original
+handler. It does not add another `waittill("begin")` waiter, which could
+compete with the stock handler for the same event.
+
+The counter consequently measures connections reaching the gametype callback,
+not proof that each client has fully spawned. A later lifecycle milestone
+must distinguish connecting, begun, spawned, alive, dead, and spectator states.
 
 References:
 
 - https://github.com/janost/vcod/blob/master/docs/research/cod11-gsc-language.md
+- https://github.com/nonsensation/CoDScriptArchive/blob/967f813108564cb8931edeb0d282a27288215fc8/CoD-UO/maps/mp/gametypes/dm.gsc
 - https://github.com/nonsensation/CoDScriptArchive/blob/967f813108564cb8931edeb0d282a27288215fc8/CoD1/maps/MP/gametypes/_callbacksetup.gsc
 
-The script archive is a research reference only. No script source from it has
-been copied into this repository.
+These are research references only. No script code from the archive has been
+copied into this repository.
 
-### Why the connect hook registers at callback entry
+## Preserve the stock mp_foy map script
 
-The stock CoD gametype's `Callback_PlayerConnect()` can wait for the player's
-`begin` event and then continue running its normal team/weapon menu loop. The
-CoDUO wrapper therefore does not add another `waittill("begin")` listener and
-does not put its bookkeeping after a direct call to that long-running handler.
+An important compatibility issue was found during the 0.1.1 review:
+United Offensive already has a map-specific `maps/mp/mp_foy.gsc`. Its
+`main()` performs map setup and starts original map-specific systems,
+including the FX script, tank/jeep/tree threads, layout setup, base movement,
+and other functions. A CoDUO-owned replacement containing only our callback
+installer would silently remove those behaviours.
 
-Instead, the wrapper registers the incoming connection once at callback entry,
-starts a short delayed broadcast of the current objective state, and immediately
-calls the saved stock callback. This leaves the stock handler responsible for
-its own `begin` event and all normal menus.
+The repository therefore stores the co-op logic in a separate file:
 
-The current counter therefore measures connections reaching the gametype
-callback. It does not yet distinguish a client that is still loading from one
-that has spawned and is actively playing. That richer lifecycle model belongs
-to milestone 0.2.0. Connection failures and disconnects before `begin` must be
-covered by the retail test matrix.
+```text
+mod/maps/mp/_coduo_coop.gsc
+```
 
-This design is based on the stock callback flow documented in the references
-above. The exact behaviour still needs validation with the retail UO 1.51
-script VM.
+The local packager reads the player's own stock `maps/mp/mp_foy.gsc` from
+the PK3 passed through `--stock-pk3`. It validates the map's `main()` and
+stock markers, injects one call to `maps\\mp\\_coduo_coop::main()` at the
+start of the existing main function, and packages that patched script beside
+the new CoDUO module.
 
-### UO multiplayer is a distinct implementation target
+The original map script is never committed or stored as a repository file.
+The generated PK3 contains a patched copy of the user's stock script and is
+therefore for local testing only; users must not redistribute that artifact.
+For public releases, provide original module files and local patch/build
+instructions instead of shipping the patched stock script.
+
+The packager's stock map patch is tested with a small synthetic script fixture.
+It has not yet been run against the user's retail PK3 archive.
+
+## Player-specific objective feedback
+
+The UO GSC object-model research lists `iprintlnbold` as both a global
+function and a player method. The module uses the player method
+`self iprintlnbold(...)` for the one-second late-join state replay so one
+joining player receives the current objective without broadcasting the same
+message to everyone else.
+
+Reference:
+
+- https://github.com/janost/vcod/blob/master/docs/research/cod11-gsc-object-model.md
+
+This method call still needs compilation and execution on retail UO 1.51.
+
+## Current 0.1.1 module behaviour
+
+The current module is `mod/maps/mp/_coduo_coop.gsc`.
+
+1. The preserved stock map script starts the module in a level thread.
+2. The installer waits at most 200 × 0.05 seconds (10 seconds) for the stock
+   saved connect/disconnect callback pointers.
+3. If the callback pointers do not appear, the module fails closed and reports
+   an error instead of waiting forever or replacing unknown callbacks.
+4. The original pointers are stored in CoDUO-owned level fields.
+5. Only connect/disconnect callbacks are wrapped. Damage and killed callbacks
+   are untouched.
+6. A player is registered once at connect-callback entry.
+7. The stock connect handler is called immediately and retains its own
+   `begin` wait and standard menus.
+8. A delayed, player-targeted message replays the current objective state to
+   the joining player.
+9. On disconnect, the CoDUO roster is decremented before the original stock
+   disconnect handler is called. The guard prevents duplicate decrements and
+   the count cannot underflow below zero.
+10. The shared `Rally the Squad` objective completes at two connections and
+    pauses again when fewer than two remain.
+
+The level-local roster and objective state are reset when the module installs
+on a new map load. The configured four-player value is a target only; the
+module does not enforce the dedicated server's max-client setting.
+
+## Validation status
+
+- [x] Callback names and saved-default callback convention researched.
+- [x] Stock `mp_foy.gsc` conflict identified and avoided.
+- [x] Separate CoDUO GSC module added.
+- [x] Bounded callback installer and fail-closed diagnostic added.
+- [x] Duplicate registration and disconnect-underflow guards added.
+- [x] Per-player late-join objective message added.
+- [x] Local stock-map patcher added; it validates stock markers and injects
+  the module call without storing original script material in the repository.
+- [x] Eighteen Python tests passed on a local mirror of the committed files,
+  using a synthetic stock-map fixture.
+- [ ] Build from the user's actual UO 1.51 PK3 containing
+  `maps/mp/mp_foy.gsc`.
+- [ ] Compile and load the patched GSC scripts in retail UO 1.51.
+- [ ] Verify original map setup, vehicle threads, and map events still run.
+- [ ] Verify team/weapon menus still work.
+- [ ] Verify two-, three-, and four-client connect/disconnect/reconnect flows.
+- [ ] Verify map restart and map rotation.
+
+The Python tests validate the packager and source contracts only. They do not
+compile GSC, and the synthetic stock-map fixture is not a substitute for the
+actual retail map script or an in-game test.
+
+## UO multiplayer reference notes
 
 The vcod project documents United Offensive 1.51 as protocol 22 and describes
-the multiplayer client/server feature set, including UO weapons, sprint,
-vehicles, and stock multiplayer gametypes. Its UO page also lists script
-functions that its own server implementation does not yet support. This is
-useful evidence that script compatibility must be checked function by
-function rather than assumed.
+the UO multiplayer feature set. It is useful for researching script/runtime
+differences, but any third-party source reuse requires a separate licensing
+review.
 
 References:
 
 - https://github.com/janost/vcod
 - https://github.com/janost/vcod/blob/master/docs/features/uo.md
+- https://github.com/opencoduo/coduomp
 
-Open CoD:UO separately publishes reconstructed multiplayer client, server,
-and game-module source. It may help future engine-level research, but this
-repository does not copy or depend on its source. Its public repository
-metadata did not expose a declared license during the initial inspection.
+Open CoD:UO is a separate reconstructed client/server/game-module project. Its
+repository metadata did not expose a declared license during the initial
+inspection, so this project does not copy or depend on its source.
 
-Reference: https://github.com/opencoduo/coduomp
+## Architecture decision
 
-## Why the first test map is mp_foy
-
-The vcod UO feature notes reference `mp_foy` as a map used for UO server
-and vehicle-trigger testing. That makes it a useful first multiplayer
-sandbox. It is not a campaign mission and is not evidence that single-player
-maps can be loaded by the multiplayer executable.
-
-Reference: https://github.com/janost/vcod/blob/master/docs/features/uo.md
-
-## Current prototype design
-
-The current script is `mod/maps/mp/mp_foy.gsc`.
-
-1. The map script starts a thread that waits until the gametype's saved
-   default connect and disconnect callbacks are defined.
-2. It stores those original pointers in CoDUO-owned level fields.
-3. It replaces only the connect and disconnect callback pointers.
-4. It does not replace damage or killed callbacks.
-5. The connect wrapper registers a connection once at callback entry, starts
-   a delayed objective-state replay, and immediately calls the stock connect
-   callback without adding another `begin` waiter.
-6. The disconnect wrapper calls the stock disconnect callback and removes
-   that player's registration from the server-side count.
-7. A shared `Rally the Squad` objective becomes complete at two registered
-   players and pauses again if the count falls below two.
-8. The global `iprintlnbold` messages communicate state transitions to
-   players in the session.
-
-This objective is a session-readiness proof of concept. It is not a campaign
-objective and does not yet use a world trigger.
-
-## Validation status
-
-- [x] Callback names and saved-default callback convention researched.
-- [x] Connect-time roster registration and disconnect bookkeeping added to the GSC source.
-- [x] Shared two-player objective state added to the GSC source.
-- [x] Static tests added for the source contract.
-- [x] Thirteen Python tests passed on a local mirror of the current committed source.
-- [x] The PK3 packager produced an archive containing `maps/mp/mp_foy.gsc`; ZIP CRC verification passed.
-- [ ] Compile and load the script in a legitimate retail UO 1.51 installation.
-- [ ] Verify callback ordering and stock menu behaviour on the retail server.
-- [ ] Verify two-client and disconnect behaviour on the retail server.
-
-A source-contract test checks strings and intended structure; it does not
-compile GSC and does not prove runtime compatibility. A local mirror was used
-because a fresh Git checkout was unavailable in the test environment.
-
-## Current architecture decision
-
-1. **Start with a PK3 script mod.** This avoids requiring a custom executable
-   before we know which gameplay changes the script VM can support.
-2. **Keep the server authoritative.** Shared objective completion and mission
-   progression must be decided by the server, not by each player's client.
-3. **Preserve stock callbacks.** Wrap only the needed handlers and forward to
-   the original gametype callback.
-4. **Escalate to engine-level work only when evidence requires it.** If the
-   multiplayer script API cannot support campaign mechanics, evaluate a
-   separately licensed source base or a narrow native extension.
+1. Start with a PK3/GSC mod for a legitimate UO 1.51 installation.
+2. Preserve original map scripts by patching a user-owned local copy at build
+   time; never replace a stock map script with a reduced custom file.
+3. Keep the server authoritative for player roster and shared objective state.
+4. Preserve stock callbacks and stock menus.
+5. Escalate to native engine work only when retail tests prove that GSC cannot
+   support a required campaign feature.
 
 ## Open technical questions
 
 - Does the exact callback wrapper compile and load on retail UO patch 1.51?
-- Does the retail server invoke the disconnect callback for a connection
-  that drops before the client reaches `begin`?
+- Does the retail server invoke the disconnect callback for a connection that
+  drops before the client reaches `begin`?
+- Does the user's UO 1.51 PK3 use the same stock `mp_foy.gsc` markers checked
+  by the local patcher?
 - Can the server script VM create, track, and remove AI actors in multiplayer?
 - Which single-player mission entities and scripts depend on single-player-only
   engine functions?
 - Can original single-player BSP and entity data be loaded safely by the
   multiplayer executable?
-- What is the correct cross-platform and retail-compatible strategy for
-  persisting shared campaign state?
-- Which engine-level source projects may legally be used as dependencies?
+- What is the correct retail-compatible strategy for persisting shared
+  campaign state?
 
-No answer should be treated as confirmed until it has been tested against a
-legitimate game installation or supported source build.
+No answer should be treated as confirmed until tested against a legitimate
+game installation or supported source build.
