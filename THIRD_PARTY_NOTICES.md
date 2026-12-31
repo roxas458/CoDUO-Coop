@@ -23,9 +23,17 @@ vendored, or required at runtime by this repository.
 - If code is ever incorporated from vcod, the licensing and distribution
   consequences must be reviewed before that change is made.
 
+## CoDScriptArchive
+
+- Project: https://github.com/nonsensation/CoDScriptArchive
+- Purpose here: reference for the historical Call of Duty GSC callback setup
+  and the saved default-callback naming convention.
+- No script code or assets from this project have been copied into CoDUO-Coop.
+- Treat it as a research reference only; do not bundle its scripts.
+
 ## United Offensive map and mod tools
 
-- Reference: https://www.gamefront.com/games/call-of-duty/file/call-of-duty-united-offensive-map-and-mod-tools
+- Reference: https://www.gamefront.com/games/call-of-duty-united-offensive/file/call-of-duty-united-offensive-map-and-mod-tools
 - These are historical tools released for United Offensive. They are not
   included in this repository.
 - Users must obtain and use game tools and game files lawfully.
