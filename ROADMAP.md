@@ -3,7 +3,7 @@
 **Last updated:** 2026-12-31  
 **Repository:** https://github.com/roxas458/CoDUO-Coop  
 **Default branch:** `main`  
-**Current milestone:** 0.1.0 — Two-player session and shared objective prototype  
+**Current milestone:** 0.1.1 — Compatibility and reliability pass  
 **Primary game target:** Call of Duty: United Offensive, patch 1.51
 
 This is the canonical long-term project document. Read it before continuing work
@@ -160,35 +160,48 @@ original project material.
 mod/
 └── maps/
     └── mp/
-        └── mp_foy.gsc
+        └── _coduo_coop.gsc
 ```
 
-The current multiplayer test map is `mp_foy`. It is a controlled multiplayer
-sandbox, not a converted campaign mission.
+The test map is `mp_foy`. Its original UO installation already contains a
+substantial `maps/mp/mp_foy.gsc` with map setup, FX, vehicle threads, and
+layout logic. We must not replace that file with a reduced custom script.
+
+The local PK3 builder reads the user's own stock map script from the PK3 passed
+through `--stock-pk3`, verifies stock map markers, injects a call to
+`maps\mp\_coduo_coop::main()` into the existing map `main()`, and packages
+the patched script beside our separate module. The stock script is not stored
+in the repository. The generated PK3 contains the user's game script and is
+for local testing only; it must not be redistributed.
 
 ### Current script flow
 
-1. The map script starts and launches `CoDUO_InstallCallbacks()`.
-2. The installer waits until the gametype's
+1. The build tool reads `maps/mp/mp_foy.gsc` from the user's own UO PK3.
+2. It validates the map's `main()`, `maps\mp\_load::main()`, and
+   `layout_images()` markers before patching.
+3. It injects one module call at the start of the existing stock `main()`;
+   the original map logic remains present.
+4. The module starts `CoDUO_InstallCallbacks()`.
+5. The installer waits at most 10 seconds for the gametype's
    `level.default_CallbackPlayerConnect` and
-   `level.default_CallbackPlayerDisconnect` pointers exist.
-3. The original pointers are stored in CoDUO-owned level fields.
-4. The script replaces only `level.callbackPlayerConnect` and
-   `level.callbackPlayerDisconnect` with thin wrappers.
-5. The connect wrapper registers the incoming player once at connect-callback
-   entry, then starts a short delayed state announcement for that player.
-6. The wrapper calls the saved original gametype callback immediately, leaving
-   its `begin` wait and standard team/weapon menu handling untouched.
-7. The disconnect wrapper calls the original gametype handler and removes the
-   player from the shared count if that player was registered.
-8. The server updates the shared `Rally the Squad` objective state and uses
-   `iprintlnbold` to broadcast state transitions to all players.
+   `level.default_CallbackPlayerDisconnect` pointers. If they do not appear,
+   it prints an error and exits without overwriting unknown callbacks.
+6. It stores the original pointers and replaces only the connect/disconnect
+   callback fields.
+7. The connect wrapper registers a player once at connect-callback entry,
+   starts a delayed player-specific objective replay, and immediately calls
+   the original stock connect handler. The stock `begin` wait and standard
+   team/weapon menu handling remain owned by the original script.
+8. The disconnect wrapper unregisters the player once, clamps the count at
+   zero, updates the shared objective, and then calls the original disconnect
+   handler.
+9. Only actual objective-state transitions are broadcast to all clients;
+   a late joiner receives the current state via the UO player
+   `self iprintlnbold(...)` method.
 
-The stock UO connect handler can wait for `begin` and then continue processing
-normal menus. Our wrapper therefore does not install a second `begin` waiter
-and does not put registration after a direct call to that long-running handler.
-It counts the accepted connect callback, while separate lifecycle work in a
-later milestone will distinguish connecting, begun, spawned, and active players.
+The roster currently measures connections reaching the gametype callback,
+not proof that each client has spawned. A separate lifecycle state model is
+still required.
 
 ### Current 0.1.0 objective
 
@@ -211,15 +224,17 @@ trigger.
 | Component | Status |
 | --- | --- |
 | Deterministic PK3 packager | Implemented |
-| PK3 integrity check in packager | Implemented |
-| Packager unit tests | Passed locally |
+| User-supplied stock-map patching | Implemented |
+| Stock `mp_foy` map logic preserved by local builder | Implemented |
+| Atomic PK3 output and CRC validation | Implemented |
+| Packager and patcher tests | 19 passed locally |
 | GSC source-contract tests | Passed locally |
-| `mp_foy` map-script entry point | Added |
-| Original connect callback preservation | Implemented in script |
-| Original disconnect callback preservation | Implemented in script |
-| Player registration at connect-callback entry | Implemented in script |
-| Disconnect roster decrement | Implemented in script |
-| Shared two-player readiness objective | Implemented in script |
+| Separate `_coduo_coop.gsc` module | Implemented |
+| Bounded callback installer / fail-closed path | Implemented in source |
+| Original connect/disconnect callback preservation | Implemented in source |
+| Duplicate-connect and disconnect-underflow guards | Implemented in source |
+| Player-targeted late-join objective replay | Implemented in source |
+| Shared two-player readiness objective | Implemented in source |
 | GSC retail compilation | Not yet verified |
 | Retail UO 1.51 two-client test | Not yet performed |
 | Four-player limit enforcement | Not implemented |
@@ -285,16 +300,40 @@ No campaign support is claimed at this milestone.
 
 ### 0.1.1 — Compatibility and reliability pass
 
-- [ ] Test the retail UO 1.51 dedicated server and client.
-- [ ] Test a stock host with the mod installed and a stock client without
-  custom client code.
-- [ ] Test two, three, and four clients.
-- [ ] Test a client that disconnects before `begin` and confirm the roster does not leak.
-- [ ] Test reconnect after a normal disconnect.
-- [ ] Test map restart and map rotation.
-- [ ] Test relevant UO 1.51 server gametypes, beginning with Deathmatch.
-- [ ] Add server diagnostics for registration and objective transitions.
-- [ ] Fix any GSC compiler or callback-order incompatibilities discovered.
+**Status: source hardening and local tests complete; retail validation pending**
+
+- [x] Identify the original `mp_foy.gsc` and stop replacing it with a
+  reduced custom map script.
+- [x] Move co-op logic into the separate `_coduo_coop.gsc` module.
+- [x] Add a local patcher that preserves the user's stock map script and
+  injects only one module call.
+- [x] Validate the expected stock-map markers before patching.
+- [x] Make entry-point injection idempotent.
+- [x] Write PK3 output to a temporary file, validate CRC/content, then
+  atomically replace the output.
+- [x] Make callback installation bounded (10 seconds) and fail closed.
+- [x] Make connect registration idempotent.
+- [x] Guard disconnect bookkeeping against duplicate decrement and underflow.
+- [x] Send late-join objective state privately to the joining player.
+- [x] Keep stock `begin` waiting and stock team/weapon menus untouched.
+- [x] Add regression tests for stock map preservation and failure cases.
+- [x] Run all 19 Python tests successfully on a local mirror with a synthetic
+  stock-map fixture.
+- [ ] Build from the user's actual UO 1.51 PK3 containing
+  `maps/mp/mp_foy.gsc`.
+- [ ] Compile/load the patched scripts in retail UO 1.51.
+- [ ] Confirm original map setup, FX, vehicle, and layout behaviour still work.
+- [ ] Confirm team/weapon menus and ordinary multiplayer behaviour still work.
+- [ ] Test one client waiting, two clients completing the objective, and
+  disconnect returning it to waiting.
+- [ ] Test reconnect, map restart/rotation, and disconnect-before-`begin`.
+- [ ] Test two, three, and four retail clients.
+- [ ] Test with stock UO 1.51 clients that have no custom client code.
+
+**Exit condition:** the preserved stock map loads without regressions, two
+retail clients observe the same server-owned objective state, reconnect and
+disconnect behaviour is stable, and the same test passes with three and four
+clients. No campaign support is claimed at this milestone.
 
 ### 0.2.0 — Co-op gameplay foundation
 
@@ -409,24 +448,38 @@ Use four distinct test levels and report them separately.
 
 A pass at one level does not imply a pass at the next level.
 
-### 0.1.0 manual test checklist
+### 0.1.1 manual compatibility checklist
 
-1. Build with `python tools/build_mod.py`.
+1. Build from the user's own PK3 containing `maps/mp/mp_foy.gsc`:
+   `python tools/build_mod.py --stock-pk3 "<path-to-stock-uo-pk3>"`.
 2. Run `python -m unittest discover -s tests -v`.
-3. Inspect the PK3 and confirm it contains `maps/mp/mp_foy.gsc`.
-4. Put the PK3 in a separate mod directory for a legitimate UO 1.51 install.
-5. Start the server on `mp_foy` with the mod active.
-6. Confirm the callback-install message appears.
-7. Connect one client; confirm the squad is waiting for a second player.
-8. Connect a second client; confirm both receive the completion message.
-9. Confirm stock team/weapon menus still appear normally (the CoDUO wrapper must not consume the stock `begin` event).
-10. Connect more clients up to four; check that the objective remains complete.
-11. Disconnect one client; confirm the objective pauses for everyone.
-12. Confirm normal team/weapon menus and ordinary multiplayer gameplay still
-    work.
+3. Inspect the PK3 and confirm it contains both
+   `maps/mp/mp_foy.gsc` (the patched stock script) and
+   `maps/mp/_coduo_coop.gsc`.
+4. Confirm the patched map script still contains the original stock map
+   setup calls and only adds the CoDUO module invocation.
+5. Put the PK3 in a separate mod directory for a legitimate UO 1.51 install.
+6. Start the server on `mp_foy` with the mod active.
+7. Confirm the callback installer reports success. Also test a missing callback
+   setup to confirm the bounded fail-closed diagnostic.
+8. Connect one client and confirm the private joining-player message says
+   the squad is waiting for a second player.
+9. Connect a second client and confirm the objective-complete transition is
+   broadcast to both players.
+10. Connect third and fourth clients; confirm the objective remains complete
+    and new joiners receive its current state without replacing stock menus.
+11. Disconnect one player and confirm the objective returns to waiting.
+12. Reconnect that player and confirm the count returns to two without
+    duplicate registration.
+13. Test disconnect before `begin`, map restart, and map rotation.
+14. Confirm original `mp_foy` FX, tank/jeep/tree threads, base movement, and
+    layout setup still work.
+15. Confirm standard team selection, weapon selection, damage, death, and
+    stock client connectivity remain intact.
 
-Do not overwrite retail PK3 files. Do not use proprietary assets from the game
-as test fixtures in the repository.
+The generated local test PK3 includes a patched copy of the user's stock map
+script and is not redistributable. Each tester must build from their own
+legitimate game archive.
 
 ---
 
@@ -458,7 +511,7 @@ not replace testing our exact script in the retail UO 1.51 script VM.
 - `THIRD_PARTY_NOTICES.md` — external references and licensing boundaries.
 - `docs/TECHNICAL_RESEARCH.md` — researched engine and scripting constraints.
 - `docs/MOD_STRUCTURE.md` — PK3 layout and build procedure.
-- `mod/maps/mp/mp_foy.gsc` — current GSC multiplayer prototype.
+- `mod/maps/mp/_coduo_coop.gsc` — current GSC multiplayer module.
 - `tools/build_mod.py` — deterministic PK3 packager.
 - `tests/test_build_mod.py` — PK3 packager tests.
 - `tests/test_gsc_contract.py` — static checks for the prototype's script
@@ -474,7 +527,7 @@ When continuing this project in another chat:
 2. Read `docs/TECHNICAL_RESEARCH.md` and `docs/MOD_STRUCTURE.md`.
 3. Inspect the latest `main` branch before editing; do not rely on an old
    chat's description of the source.
-4. Continue from the current unchecked items under milestone 0.1.0.
+4. Continue from the current unchecked items under milestone 0.1.1.
 5. Keep the final destination unchanged: **a complete 2–4 player cooperative
    version of the original United Offensive single-player campaign**.
 6. Preserve stock callbacks and stock multiplayer behaviour.
@@ -484,7 +537,7 @@ When continuing this project in another chat:
 9. Do not commit original game assets or third-party source code without
    documented rights and required notices.
 
-**Next concrete task:** validate the new GSC callback wrapper and
-`Rally the Squad` objective in a real UO 1.51 multiplayer session, fix any
-script/compiler problems, then complete the 0.1.0 acceptance checklist before
-starting campaign conversion.
+**Next concrete task:** build from the user's real UO 1.51 PK3, verify that the
+patched `mp_foy.gsc` preserves every stock map function, then compile and test
+the module on a retail server with two, three, and four clients. Fix any GSC
+compiler or callback issues before beginning campaign conversion.
