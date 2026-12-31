@@ -176,77 +176,78 @@ for local testing only; it must not be redistributed.
 
 ### Current script flow
 
-1. The build tool reads `maps/mp/mp_foy.gsc` from the user's own UO PK3.
-2. It validates the map's `main()`, `maps\mp\_load::main()`, and
-   `layout_images()` markers before patching.
-3. It injects one module call at the start of the existing stock `main()`;
-   the original map logic remains present.
-4. The module starts `CoDUO_InstallCallbacks()`.
-5. The installer waits at most 10 seconds for the gametype's
-   `level.default_CallbackPlayerConnect` and
-   `level.default_CallbackPlayerDisconnect` pointers. If they do not appear,
-   it prints an error and exits without overwriting unknown callbacks.
-6. It stores the original pointers and replaces only the connect/disconnect
-   callback fields.
-7. The connect wrapper registers a player once at connect-callback entry,
-   starts a delayed player-specific objective replay, and immediately calls
-   the original stock connect handler. The stock `begin` wait and standard
-   team/weapon menu handling remain owned by the original script.
-8. The disconnect wrapper unregisters the player once, clamps the count at
-   zero, updates the shared objective, and then calls the original disconnect
-   handler.
-9. Only actual objective-state transitions are broadcast to all clients;
-   a late joiner receives the current state via the UO player
-   `self iprintlnbold(...)` method.
+1. The build tool reads maps/mp/mp_foy.gsc from the user's own UO PK3.
+2. It validates the map's main(), _load::main(), and layout_images() markers
+   before patching, then injects one module call without replacing stock logic.
+3. The module waits at most 10 seconds for the gametype's saved connect and
+   disconnect callbacks; it fails closed if they are missing.
+4. It wraps only connect/disconnect and forwards to each saved stock handler.
+   Stock team selection, weapon menus, damage, death, and spawn handlers are
+   not replaced.
+5. Every accepted connection receives a monotonically increasing session ID
+   and an individual profile stored on that player's entity.
+6. A lifecycle observer tracks connected, begun, spawned, alive, dead, and
+   spectator states from stock player fields, and snapshots that player's
+   health, position, weapon slots, reserve ammo, and clip ammo.
+7. The server owns the foy_rally objective, its hidden/active/completed/failed/
+   paused states, objective version, and ordered event sequence.
+8. Late joiners receive the current objective version and latest event
+   privately. The server broadcasts objective transitions and one-shot events.
+9. The Foy flag observer and belltower observer are attached only after the
+   stock callback setup. They use map entities already present in mp_foy.
+10. The prototype flag test uses stock Domination (g_gametype dom) to initialise
+    the existing flag trigger. This is a systems test, not the final campaign
+    game mode. The original belltower thread retains its radius-damage work.
 
-The roster currently measures connections reaching the gametype callback,
-not proof that each client has spawned. A separate lifecycle state model is
-still required.
+The roster measures connections reaching the gametype callback. The lifecycle
+observer separately infers begun/spawned/alive/dead/spectator states from stock
+fields; it does not add another begin waiter. Exact lifecycle timing and
+weapon-slot method availability still require a retail UO 1.51 test.
 
-### Current 0.1.0 objective
+### Current 0.2.0 gameplay slice
 
-**Rally the Squad**
+The first gameplay objective is **Rally at the First Flag** on mp_foy. Two
+different registered, living players must enter the existing flag1 capture
+trigger. The objective moves to active when the squad has at least two
+registered connections and completes after two unique interactions. A
+participant's unfinished contribution is removed when they disconnect.
 
-- Initial state: waiting for two players.
-- When the second player reaches the connect callback: objective becomes complete.
-- When the connection count drops below two: objective returns to paused/waiting.
-- The objective state is stored on the server in a level variable.
-- State transitions are broadcast to all clients in the session.
+The map also has an existing belltower_damage trigger. CoDUO observes its
+trigger notification and emits one deduplicated co-op event while the original
+stock map thread remains responsible for the radiusDamage response.
 
-This is a technical vertical slice to prove player connection/disconnection
-hooks and a shared server-owned objective. The count currently reflects
-connections reaching the gametype callback, not proof that each client has
-finished loading or spawned. It is not yet a campaign objective with a world
-trigger.
+The server stores per-player profiles separately from the shared mission
+state. These are source-level snapshots and event/state contracts; the
+module has not yet been compiled or run in the retail game. Shared pickup
+ownership, campaign AI, save/reconnect, mission conversion, and four-player
+admission enforcement are still future work.
 
 ### Current implementation status
 
 | Component | Status |
 | --- | --- |
-| Deterministic PK3 packager | Implemented |
-| User-supplied stock-map patching | Implemented |
-| Stock `mp_foy` map logic preserved by local builder | Implemented |
+| Deterministic PK3 packager and stock-map patcher | Implemented |
+| Stock mp_foy map logic preserved by local builder | Implemented |
 | Atomic PK3 output and CRC validation | Implemented |
-| Packager and patcher tests | 19 passed locally |
-| GSC source-contract tests | Passed locally |
-| Separate `_coduo_coop.gsc` module | Implemented |
+| Python tests on local mirror | 32 passed (10 builder, 22 GSC source-contract) |
+| Separate _coduo_coop.gsc module | Implemented |
 | Bounded callback installer / fail-closed path | Implemented in source |
-| Original connect/disconnect callback preservation | Implemented in source |
-| Duplicate-connect and disconnect-underflow guards | Implemented in source |
-| Player-targeted late-join objective replay | Implemented in source |
-| Shared two-player readiness objective | Implemented in source |
-| GSC retail compilation | Not yet verified |
-| Retail UO 1.51 two-client test | Not yet performed |
+| Individual per-connection roster and stable session IDs | Implemented in source |
+| Player lifecycle states and individual health/weapon/ammo snapshots | Implemented in source |
+| Versioned shared objective state and private late-join replay | Implemented in source |
+| Existing mp_foy flag interaction and belltower event observers | Implemented in source |
+| Retail UO 1.51 GSC compile/load | Not yet verified |
+| Retail two-client objective and individual-state test | Not yet performed |
+| Late-join/disconnect and three/four-client tests | Not yet performed |
+| Shared item-pickup ownership / duplicate prevention | Not implemented |
 | Four-player limit enforcement | Not implemented |
-| Campaign map conversion | Not started |
-| Campaign AI synchronisation | Not started |
+| Campaign map conversion / AI synchronisation | Not started |
 | Shared campaign saves / reconnect | Not started |
 
 **Important:** a GitHub commit containing GSC code is not proof that the retail
 1.51 script compiler accepts it or that a stock server loads it. The next
-milestone gate is an actual UO 1.51 test.
-
----
+milestone gate is an actual UO 1.51 test. The 32 Python tests validate builder
+fixtures and source contracts only; they do not compile GSC or run the game.
 
 ## 4. Milestones
 
