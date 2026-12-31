@@ -7,8 +7,8 @@ single-player campaign**. Players will share mission progress, objectives,
 encounters, and scripted events while keeping their own health, weapons,
 ammunition, inventory, and player state.
 
-> **Development status: 0.1.0 prototype source added; retail validation pending.**
-> The current build is a multiplayer callback and shared-objective test on
+> **Development status: 0.1.1 source hardening complete; retail validation pending.**
+> The current test is a multiplayer callback and shared-objective slice on
 > `mp_foy`. It is not yet a playable co-op campaign.
 
 ## Project goals
@@ -27,58 +27,70 @@ ammunition, inventory, and player state.
 | Component | Status |
 | --- | --- |
 | Deterministic PK3 packager | Implemented |
-| Packager unit tests | Implemented |
-| Source-contract tests for GSC callbacks | Added |
-| `mp_foy` map-script entry point | Implemented |
-| Stock connect/disconnect callback forwarding | Implemented in source |
-| Player registration at connect-callback entry | Implemented in source |
+| Local stock-map patching | Implemented |
+| Stock `mp_foy` map logic preserved by builder | Implemented |
+| GSC source-contract tests | Added |
+| Connect/disconnect callback wrappers | Implemented in source |
+| Callback install timeout and fail-closed path | Implemented in source |
+| Duplicate-connect guard and disconnect underflow guard | Implemented in source |
+| Per-player late-join objective message | Implemented in source |
 | Shared `Rally the Squad` objective | Implemented in source |
-| GSC compilation on retail UO 1.51 | Not yet verified |
+| Retail UO 1.51 GSC compile/load test | Not yet performed |
 | Two-client retail server test | Not yet performed |
 | Campaign mission conversion | Not started |
 | Enemy AI synchronisation | Not started |
 | Co-op campaign saves / reconnect | Not started |
 
-## Build and test the prototype PK3
+## Build a local UO test PK3
 
 Requirements: Python 3.10 or newer. The packager uses only the Python
 standard library.
 
+The builder must receive the **user's own UO PK3 archive containing
+`maps/mp/mp_foy.gsc`**. It extracts that map script in memory, verifies that
+it resembles the stock `mp_foy` script, injects one call to the CoDUO module
+inside its existing `main()`, and packages the patched map script beside
+`_coduo_coop.gsc`.
+
 ```powershell
-python tools/build_mod.py
+python tools/build_mod.py --stock-pk3 "C:\Path\To\United Offensive\uo\pak5.pk3"
 python -m unittest discover -s tests -v
 ```
 
-The archive is written to:
+The example path is illustrative. Use the actual PK3 from your installation;
+the builder checks that it contains the required map script. Output:
 
 ```text
 dist/CoDUO-Coop.pk3
 ```
 
-The archive contains only files from the repository's `mod/` directory. No
-original game assets are included.
+**Important:** this generated test PK3 contains a patched copy of the user's
+original map script. It is for local testing only and must not be uploaded,
+shared, or redistributed. The repository stores only our own module and
+patching tool; each tester builds from their own lawful game installation.
 
 ## First in-game test
 
-The current script is `mod/maps/mp/mp_foy.gsc`. It wraps the stock multiplayer
-connect/disconnect callbacks, registers each incoming connection once, and
-completes a shared test objective when two connections reach the callback. If
-the count drops below two, the objective is paused again. It does not add a
-second waiter for the stock `begin` event, so the original handler retains
-control of team and weapon menus.
+The CoDUO module is `mod/maps/mp/_coduo_coop.gsc`. The build tool injects
+`level thread maps\\mp\\_coduo_coop::main();` into the existing stock
+`maps/mp/mp_foy.gsc`. This preserves the map's original setup, including
+its original effects, vehicle, and layout functions; the repository no
+longer replaces the stock map script with a reduced custom file.
+
+The module wraps the stock multiplayer connect/disconnect callbacks, counts
+each incoming connection once, forwards to the original handlers, and updates
+the server-owned `Rally the Squad` test objective. The objective completes
+when two connections reach the gametype callback and pauses if the count falls
+below two. A joining player receives the current objective state privately.
 
 The counter currently tracks connections at callback entry, not proof that a
-client has fully spawned. That distinction will be added to the lifecycle
-system after the retail callback behaviour has been tested.
-
-This test is designed to verify the server-side player lifecycle and shared
-objective state. It does not add campaign AI, campaign missions, or a full
-co-op user interface.
+client has fully spawned. That distinction remains part of the next lifecycle
+milestone. GSC compilation and multiplayer behaviour still need validation
+on retail UO 1.51.
 
 For an isolated test, place the generated PK3 in a separate UO mod directory
-and select that directory through the game's `fs_game` setting. Do not
-overwrite or modify the original game archives. The exact launch procedure
-still needs validation against a retail UO 1.51 installation.
+and select that directory through the game's `fs_game` setting. Keep the
+original game archives untouched. Do not redistribute the generated PK3.
 
 ## Technical direction
 
