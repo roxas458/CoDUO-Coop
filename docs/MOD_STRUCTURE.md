@@ -41,16 +41,23 @@ The current test map is `mp_foy`. Its script performs the following steps:
 
 1. Waits for the stock gametype's saved connect/disconnect callbacks.
 2. Stores the stock callbacks and installs CoDUO-Coop wrappers.
-3. Tracks a player when the player receives the `begin` event.
-4. Removes registered players from the server-side roster on disconnect.
-5. Completes the shared `Rally the Squad` session objective when two players
-   have joined; pauses it again if fewer than two remain.
+3. Registers the incoming connection once at connect-callback entry, without
+   installing a second waiter for the stock `begin` event.
+4. Calls the original connect callback so standard team/weapon menus remain
+   under stock gametype control.
+5. Replays the current objective state after a short delay for a joining
+   client and removes registered players from the roster on disconnect.
+6. Completes the shared `Rally the Squad` session objective when two
+   connections have reached the callback; pauses it again if fewer than two
+   remain.
 
 The wrapper forwards to the original gametype callbacks. Damage and death
 callbacks are not modified.
 
-This is a multiplayer session test, not a converted single-player mission.
-The GSC source still needs to be compiled and tested on retail UO 1.51.
+This count currently represents connections reaching the gametype callback;
+it is not yet a verified count of fully spawned players. This is a multiplayer
+session test, not a converted single-player mission. The GSC source still needs
+to be compiled and tested on retail UO 1.51.
 
 ## Isolated in-game test
 
