@@ -212,8 +212,8 @@ trigger.
 | --- | --- |
 | Deterministic PK3 packager | Implemented |
 | PK3 integrity check in packager | Implemented |
-| Packager unit tests | Implemented |
-| GSC source-contract tests | Added |
+| Packager unit tests | Passed locally |
+| GSC source-contract tests | Passed locally |
 | `mp_foy` map-script entry point | Added |
 | Original connect callback preservation | Implemented in script |
 | Original disconnect callback preservation | Implemented in script |
@@ -250,7 +250,7 @@ milestone gate is an actual UO 1.51 test.
 
 ### 0.1.0 — Two-player session and shared objective prototype
 
-**Status: implemented in source; retail test pending**
+**Status: source and local packaging tests complete; retail test pending**
 
 - [x] Wait for stock gametype connect/disconnect callback pointers.
 - [x] Preserve original connect and disconnect callbacks.
@@ -264,8 +264,8 @@ milestone gate is an actual UO 1.51 test.
 - [x] Complete the objective when at least two players are registered.
 - [x] Reset/pause the objective when the count falls below two.
 - [x] Add source-contract tests and package-content test.
-- [ ] Run the Python unit tests against the current branch.
-- [ ] Build the PK3 and verify archive contents.
+- [x] Run all 13 Python tests successfully against a local mirror of the current committed source.
+- [x] Build the PK3 and verify its single GSC entry and CRC.
 - [ ] Compile/load the script in a legitimate retail UO 1.51 installation.
 - [ ] Verify the server reports that the CoDUO-Coop callbacks are installed.
 - [ ] Connect client 1 and verify the waiting state.
@@ -274,6 +274,10 @@ milestone gate is an actual UO 1.51 test.
 - [ ] Disconnect one client and verify the objective pauses for everyone.
 - [ ] Verify ordinary stock team/weapon menu behaviour remains intact.
 - [ ] Verify unmodified UO 1.51 clients can connect to the test server.
+
+The local tests use a mirror assembled from the committed GitHub file contents.
+A fresh repository checkout/build was not available in the test environment.
+The GSC source-contract tests are static checks; they do not compile GSC.
 
 **Exit condition:** two real retail clients join the same UO 1.51 session,
 observe the same objective state, and see the state reset when one disconnects.
