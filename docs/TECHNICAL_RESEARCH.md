@@ -61,17 +61,23 @@ References:
 The script archive is a research reference only. No script source from it has
 been copied into this repository.
 
-### Why the connect hook uses a second thread
+### Why the connect hook registers at callback entry
 
-The stock CoD gametype's `Callback_PlayerConnect()` can wait for the
-player's `begin` event and then continue running its normal team/weapon menu
-loop. Code placed after a direct call to that callback may therefore not run
-when expected.
+The stock CoD gametype's `Callback_PlayerConnect()` can wait for the player's
+`begin` event and then continue running its normal team/weapon menu loop. The
+CoDUO wrapper therefore does not add another `waittill("begin")` listener and
+does not put its bookkeeping after a direct call to that long-running handler.
 
-The prototype starts `CoDUO_RegisterPlayerOnBegin()` as a separate player
-thread before calling the saved stock callback. The separate thread waits for
-`begin`, registers the player once, and ends. This leaves the stock handler
-free to continue handling its normal menus.
+Instead, the wrapper registers the incoming connection once at callback entry,
+starts a short delayed broadcast of the current objective state, and immediately
+calls the saved stock callback. This leaves the stock handler responsible for
+its own `begin` event and all normal menus.
+
+The current counter therefore measures connections reaching the gametype
+callback. It does not yet distinguish a client that is still loading from one
+that has spawned and is actively playing. That richer lifecycle model belongs
+to milestone 0.2.0. Connection failures and disconnects before `begin` must be
+covered by the retail test matrix.
 
 This design is based on the stock callback flow documented in the references
 above. The exact behaviour still needs validation with the retail UO 1.51
@@ -116,8 +122,9 @@ The current script is `mod/maps/mp/mp_foy.gsc`.
 2. It stores those original pointers in CoDUO-owned level fields.
 3. It replaces only the connect and disconnect callback pointers.
 4. It does not replace damage or killed callbacks.
-5. The connect wrapper starts a separate thread that waits for the player's
-   `begin` event, then registers that player once.
+5. The connect wrapper registers a connection once at callback entry, starts
+   a delayed objective-state replay, and immediately calls the stock connect
+   callback without adding another `begin` waiter.
 6. The disconnect wrapper calls the stock disconnect callback and removes
    that player's registration from the server-side count.
 7. A shared `Rally the Squad` objective becomes complete at two registered
@@ -131,7 +138,7 @@ objective and does not yet use a world trigger.
 ## Validation status
 
 - [x] Callback names and saved-default callback convention researched.
-- [x] Player registration and disconnect bookkeeping added to the GSC source.
+- [x] Connect-time roster registration and disconnect bookkeeping added to the GSC source.
 - [x] Shared two-player objective state added to the GSC source.
 - [x] Static tests added for the source contract.
 - [ ] Run the Python unit tests on the current branch.
@@ -157,8 +164,8 @@ compile GSC and does not prove runtime compatibility.
 ## Open technical questions
 
 - Does the exact callback wrapper compile and load on retail UO patch 1.51?
-- Does the retail script VM deliver the `begin` and disconnect events to
-  the two prototype threads in the expected order?
+- Does the retail server invoke the disconnect callback for a connection
+  that drops before the client reaches `begin`?
 - Can the server script VM create, track, and remove AI actors in multiplayer?
 - Which single-player mission entities and scripts depend on single-player-only
   engine functions?
