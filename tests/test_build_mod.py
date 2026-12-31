@@ -9,71 +9,114 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "tools"))
 
-from build_mod import build_archive, collect_files  # noqa: E402
+from build_mod import (  # noqa: E402
+    COOP_ENTRYPOINT,
+    STOCK_MAP_SCRIPT,
+    build_archive,
+    collect_files,
+    inject_coop_entrypoint,
+)
 
 
 class BuildModTests(unittest.TestCase):
+    STOCK_SCRIPT = (
+        "main()\n"
+        "{\n"
+        "    level thread maps\\mp\\mp_foy_fx::main();\n"
+        "    maps\\mp\\_load::main();\n"
+        "}\n"
+        "\n"
+        "layout_images()\n"
+        "{\n"
+        "    game[\\\"layoutimage\\\"] = \\\"mp_foy\\\";\n"
+        "}\n"
+    )
+
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
         self.root = Path(self.temp_dir.name)
         self.source = self.root / "mod"
         self.source.mkdir()
+        (self.source / "maps" / "mp").mkdir(parents=True)
+        self.module_path = self.source / "maps" / "mp" / "_coduo_coop.gsc"
+        self.module_path.write_text(
+            'main()\\n{\\n    iprintlnbold("CoDUO loaded");\\n}\\n',
+            encoding="utf-8",
+        )
+        self.stock_pk3 = self.root / "uo" / "pak5.pk3"
+        self.stock_pk3.parent.mkdir(parents=True)
+        with zipfile.ZipFile(self.stock_pk3, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr(STOCK_MAP_SCRIPT, self.STOCK_SCRIPT)
 
     def tearDown(self) -> None:
         self.temp_dir.cleanup()
 
-    def test_builds_valid_archive_with_relative_paths(self) -> None:
-        nested = self.source / "maps" / "mp"
-        nested.mkdir(parents=True)
-        script = 'main()\n{\n    iprintlnbold("loaded");\n}\n'
-        (nested / "mp_foy.gsc").write_text(script, encoding="utf-8")
+    def test_builds_valid_archive_and_preserves_stock_map_logic(self) -> None:
         output = self.root / "dist" / "CoDUO-Coop.pk3"
 
-        count = build_archive(self.source, output)
+        count = build_archive(self.source, output, self.stock_pk3)
 
-        self.assertEqual(count, 1)
+        self.assertEqual(count, 2)
         self.assertTrue(output.is_file())
         with zipfile.ZipFile(output, "r") as archive:
-            self.assertEqual(archive.namelist(), ["maps/mp/mp_foy.gsc"])
-            self.assertIsNone(archive.testzip())
             self.assertEqual(
-                archive.read("maps/mp/mp_foy.gsc").decode("utf-8"), script
+                archive.namelist(),
+                ["maps/mp/_coduo_coop.gsc", "maps/mp/mp_foy.gsc"],
             )
-            info = archive.getinfo("maps/mp/mp_foy.gsc")
-            self.assertEqual(info.date_time, (1980, 1, 1, 0, 0, 0))
+            self.assertIsNone(archive.testzip())
+            patched = archive.read(STOCK_MAP_SCRIPT).decode("utf-8")
+            self.assertIn(COOP_ENTRYPOINT, patched)
+            self.assertIn("maps\\mp\\mp_foy_fx::main();", patched)
+            self.assertIn("maps\\mp\\_load::main();", patched)
+            self.assertIn("layout_images()", patched)
+            self.assertEqual(
+                archive.getinfo(STOCK_MAP_SCRIPT).date_time,
+                (1980, 1, 1, 0, 0, 0),
+            )
 
-    def test_project_map_script_is_included_in_pk3(self) -> None:
-        output = self.root / "CoDUO-Coop-project.pk3"
+    def test_entrypoint_injection_is_idempotent(self) -> None:
+        once = inject_coop_entrypoint(self.STOCK_SCRIPT)
+        twice = inject_coop_entrypoint(once)
 
-        count = build_archive(PROJECT_ROOT / "mod", output)
+        self.assertEqual(once, twice)
+        self.assertEqual(twice.count(COOP_ENTRYPOINT), 1)
 
-        self.assertEqual(count, 1)
-        with zipfile.ZipFile(output, "r") as archive:
-            self.assertIn("maps/mp/mp_foy.gsc", archive.namelist())
-            script = archive.read("maps/mp/mp_foy.gsc").decode("utf-8")
-            self.assertIn("CoDUO_PlayerConnect", script)
-            self.assertIn("CoDUO_PlayerDisconnect", script)
+    def test_rejects_stock_archive_without_original_map_script(self) -> None:
+        bad_stock = self.root / "bad_stock.pk3"
+        with zipfile.ZipFile(bad_stock, "w") as archive:
+            archive.writestr("maps/mp/other_map.gsc", "main() {}")
 
-    def test_archive_entries_are_sorted(self) -> None:
-        (self.source / "z_last.txt").write_text("last", encoding="utf-8")
-        (self.source / "a_first.txt").write_text("first", encoding="utf-8")
-        output = self.root / "package.pk3"
+        with self.assertRaisesRegex(ValueError, "does not contain"):
+            build_archive(self.source, self.root / "out.pk3", bad_stock)
 
-        build_archive(self.source, output)
+    def test_rejects_stock_map_without_main_function(self) -> None:
+        bad_stock = self.root / "bad_main.pk3"
+        with zipfile.ZipFile(bad_stock, "w") as archive:
+            archive.writestr(STOCK_MAP_SCRIPT, "not_a_map_script() {}")
 
-        with zipfile.ZipFile(output, "r") as archive:
-            self.assertEqual(archive.namelist(), ["a_first.txt", "z_last.txt"])
+        with self.assertRaisesRegex(ValueError, "does not contain a main"):
+            build_archive(self.source, self.root / "out.pk3", bad_stock)
+
+    def test_rejects_project_override_of_stock_map_script(self) -> None:
+        replacement = self.source / "maps" / "mp" / "mp_foy.gsc"
+        replacement.write_text("main() {}", encoding="utf-8")
+
+        with self.assertRaisesRegex(ValueError, "Do not replace"):
+            build_archive(self.source, self.root / "out.pk3", self.stock_pk3)
 
     def test_rejects_empty_source(self) -> None:
+        empty = self.root / "empty"
+        empty.mkdir()
         with self.assertRaisesRegex(ValueError, "No files found"):
-            collect_files(self.source)
+            collect_files(empty)
 
     def test_rejects_output_inside_source(self) -> None:
-        (self.source / "script.gsc").write_text("main() {}", encoding="utf-8")
-        output = self.source / "nested" / "package.pk3"
-
         with self.assertRaisesRegex(ValueError, "outside the source directory"):
-            build_archive(self.source, output)
+            build_archive(
+                self.source,
+                self.source / "nested" / "package.pk3",
+                self.stock_pk3,
+            )
 
     def test_rejects_symbolic_links(self) -> None:
         target = self.root / "outside.gsc"
@@ -86,6 +129,20 @@ class BuildModTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "Symbolic links are not allowed"):
             collect_files(self.source)
+
+    def test_failed_build_does_not_replace_existing_output(self) -> None:
+        output = self.root / "dist" / "CoDUO-Coop.pk3"
+        output.parent.mkdir()
+        output.write_bytes(b"previous-valid-output")
+
+        bad_stock = self.root / "bad_stock.pk3"
+        with zipfile.ZipFile(bad_stock, "w") as archive:
+            archive.writestr("maps/mp/not_foy.gsc", "main() {}")
+
+        with self.assertRaises(ValueError):
+            build_archive(self.source, output, bad_stock)
+
+        self.assertEqual(output.read_bytes(), b"previous-valid-output")
 
 
 if __name__ == "__main__":
