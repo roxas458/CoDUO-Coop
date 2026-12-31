@@ -1,0 +1,92 @@
+name: CoDUO-Coop 0.2.0 Source Validation
+
+on:
+  push:
+    branches:
+      - build/0.2.0-validation
+
+permissions:
+  contents: read
+
+jobs:
+  source-validation:
+    name: Python tests and synthetic PK3 smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run unit and source-contract tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Build a synthetic stock-map fixture
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import zipfile
+
+          root = Path("build-fixture")
+          root.mkdir(exist_ok=True)
+          stock_pk3 = root / "synthetic-stock.pk3"
+          stock_map = r'''main()
+          {
+              level thread maps\mp\mp_foy_fx::main();
+              maps\mp\_load::main();
+              layout_images();
+          }
+
+          layout_images()
+          {
+              game["layoutimage"] = "mp_foy";
+          }
+          '''
+          with zipfile.ZipFile(stock_pk3, "w", zipfile.ZIP_DEFLATED) as archive:
+              archive.writestr("maps/mp/mp_foy.gsc", stock_map)
+          PY
+
+          python tools/build_mod.py \
+            --stock-pk3 "build-fixture/synthetic-stock.pk3" \
+            --output "$RUNNER_TEMP/CoDUO-Coop-0.2.0-SYNTHETIC-NOT-PLAYABLE.pk3"
+
+          python - <<'PY'
+          from pathlib import Path
+          import os
+          import zipfile
+
+          package = Path(os.environ["RUNNER_TEMP"]) / "CoDUO-Coop-0.2.0-SYNTHETIC-NOT-PLAYABLE.pk3"
+          with zipfile.ZipFile(package) as archive:
+              assert archive.testzip() is None
+              names = set(archive.namelist())
+              assert "maps/mp/_coduo_coop.gsc" in names
+              assert "maps/mp/mp_foy.gsc" in names
+              stock = archive.read("maps/mp/mp_foy.gsc").decode("utf-8")
+              assert r"level thread maps\mp\_coduo_coop::main();" in stock
+              assert r"maps\mp\mp_foy_fx::main();" in stock
+              assert r"maps\mp\_load::main();" in stock
+          print("Synthetic PK3 smoke test passed; this archive is NOT playable.")
+          PY
+
+      - name: Mark smoke-test artifact as non-playable
+        run: |
+          mkdir -p "$RUNNER_TEMP/coduo-smoke"
+          cp "$RUNNER_TEMP/CoDUO-Coop-0.2.0-SYNTHETIC-NOT-PLAYABLE.pk3" "$RUNNER_TEMP/coduo-smoke/"
+          cat > "$RUNNER_TEMP/coduo-smoke/README-NOT-PLAYABLE.txt" <<'EOF'
+          This is a packaging smoke-test artifact built with a synthetic
+          mp_foy.gsc fixture. It is NOT a playable Call of Duty: United Offensive
+          mod and must not be used in-game. A real local PK3 must be built from
+          the user's own UO archive containing the original maps/mp/mp_foy.gsc.
+          EOF
+
+      - name: Upload clearly labelled smoke-test artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CoDUO-Coop-0.2.0-SYNTHETIC-NOT-PLAYABLE
+          path: \${{ runner.temp }}/coduo-smoke/
+          if-no-files-found: error
+          retention-days: 3
