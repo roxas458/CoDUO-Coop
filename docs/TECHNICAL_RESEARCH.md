@@ -1,8 +1,8 @@
 # Technical Research
 
-This document records the initial implementation choices and their evidence.
-It deliberately distinguishes verified facts from assumptions that still
-require an in-game test.
+This document records implementation choices and their evidence. It
+distinguishes researched engine behaviour from assumptions that still require
+a test in a legitimate retail United Offensive 1.51 installation.
 
 ## Confirmed starting points
 
@@ -13,7 +13,7 @@ The archived tool README describes Graydiant and the expected game-path
 configuration. The tools are intended for the original Windows-era
 environment, so modern Windows compatibility must be tested separately.
 
-Reference: https://www.gamefront.com/games/call-of-duty/file/call-of-duty-united-offensive-map-and-mod-tools
+Reference: https://www.gamefront.com/games/call-of-duty-united-offensive/file/call-of-duty-united-offensive-map-and-mod-tools
 
 ### GSC map scripts can override map-specific behaviour
 
@@ -29,17 +29,61 @@ References:
 
 - https://www.moddb.com/games/call-of-duty-united-offensive/tutorials/teleporting-players
 - https://www.moddb.com/games/call-of-duty-united-offensive/tutorials/force316-radios-via-script
+- https://www.moddb.com/games/call-of-duty-united-offensive/tutorials/sounds-in-coduo
 
 These examples establish a plausible mod entry point; they do not prove that
 all single-player mission systems are available in the multiplayer runtime.
 
+### UO multiplayer callback contract
+
+The vcod CoD1/UO GSC research documents the five standard multiplayer
+callbacks and the level fields they dispatch through:
+
+- `CodeCallback_PlayerConnect()` dispatches through
+  `level.callbackPlayerConnect`.
+- `CodeCallback_PlayerDisconnect()` dispatches through
+  `level.callbackPlayerDisconnect`.
+- The gametype calls `SetupCallbacks()`, which stores the original handler
+  pointers in `level.default_CallbackPlayerConnect` and
+  `level.default_CallbackPlayerDisconnect`.
+- A level/map script can wrap a callback and still invoke the original
+  handler through the saved default pointer.
+
+The same research describes the CoD 1.1, 1.5, and United Offensive 1.51
+script/compiler family. It is the basis for using the same callback names in
+this prototype.
+
+References:
+
+- https://github.com/janost/vcod/blob/master/docs/research/cod11-gsc-language.md
+- https://github.com/nonsensation/CoDScriptArchive/blob/967f813108564cb8931edeb0d282a27288215fc8/CoD1/maps/MP/gametypes/_callbacksetup.gsc
+
+The script archive is a research reference only. No script source from it has
+been copied into this repository.
+
+### Why the connect hook uses a second thread
+
+The stock CoD gametype's `Callback_PlayerConnect()` can wait for the
+player's `begin` event and then continue running its normal team/weapon menu
+loop. Code placed after a direct call to that callback may therefore not run
+when expected.
+
+The prototype starts `CoDUO_RegisterPlayerOnBegin()` as a separate player
+thread before calling the saved stock callback. The separate thread waits for
+`begin`, registers the player once, and ends. This leaves the stock handler
+free to continue handling its normal menus.
+
+This design is based on the stock callback flow documented in the references
+above. The exact behaviour still needs validation with the retail UO 1.51
+script VM.
+
 ### UO multiplayer is a distinct implementation target
 
-The current vcod project documents United Offensive 1.51 as protocol 22 and
-describes the multiplayer client/server feature set, including UO weapons,
-sprint, vehicles, and stock multiplayer gametypes. Its UO page also lists
-script functions that its own server implementation does not yet support.
-This is useful evidence that script compatibility must be checked function by
+The vcod project documents United Offensive 1.51 as protocol 22 and describes
+the multiplayer client/server feature set, including UO weapons, sprint,
+vehicles, and stock multiplayer gametypes. Its UO page also lists script
+functions that its own server implementation does not yet support. This is
+useful evidence that script compatibility must be checked function by
 function rather than assumed.
 
 References:
@@ -61,22 +105,60 @@ and vehicle-trigger testing. That makes it a useful first multiplayer
 sandbox. It is not a campaign mission and is not evidence that single-player
 maps can be loaded by the multiplayer executable.
 
+Reference: https://github.com/janost/vcod/blob/master/docs/features/uo.md
+
+## Current prototype design
+
+The current script is `mod/maps/mp/mp_foy.gsc`.
+
+1. The map script starts a thread that waits until the gametype's saved
+   default connect and disconnect callbacks are defined.
+2. It stores those original pointers in CoDUO-owned level fields.
+3. It replaces only the connect and disconnect callback pointers.
+4. It does not replace damage or killed callbacks.
+5. The connect wrapper starts a separate thread that waits for the player's
+   `begin` event, then registers that player once.
+6. The disconnect wrapper calls the stock disconnect callback and removes
+   that player's registration from the server-side count.
+7. A shared `Rally the Squad` objective becomes complete at two registered
+   players and pauses again if the count falls below two.
+8. The global `iprintlnbold` messages communicate state transitions to
+   players in the session.
+
+This objective is a session-readiness proof of concept. It is not a campaign
+objective and does not yet use a world trigger.
+
+## Validation status
+
+- [x] Callback names and saved-default callback convention researched.
+- [x] Player registration and disconnect bookkeeping added to the GSC source.
+- [x] Shared two-player objective state added to the GSC source.
+- [x] Static tests added for the source contract.
+- [ ] Run the Python unit tests on the current branch.
+- [ ] Compile and load the script in a legitimate retail UO 1.51 installation.
+- [ ] Verify callback ordering and stock menu behaviour on the retail server.
+- [ ] Verify two-client and disconnect behaviour on the retail server.
+
+A source-contract test checks strings and intended structure; it does not
+compile GSC and does not prove runtime compatibility.
+
 ## Current architecture decision
 
 1. **Start with a PK3 script mod.** This avoids requiring a custom executable
    before we know which gameplay changes the script VM can support.
 2. **Keep the server authoritative.** Shared objective completion and mission
    progression must be decided by the server, not by each player's client.
-3. **Use a tiny map script as a load test.** The current `mp_foy.gsc` only
-   prints a message. It does not claim to synchronise players or objectives.
+3. **Preserve stock callbacks.** Wrap only the needed handlers and forward to
+   the original gametype callback.
 4. **Escalate to engine-level work only when evidence requires it.** If the
    multiplayer script API cannot support campaign mechanics, evaluate a
    separately licensed source base or a narrow native extension.
 
 ## Open technical questions
 
-- Which UO multiplayer script events and player APIs are available on retail
-  patch 1.51?
+- Does the exact callback wrapper compile and load on retail UO patch 1.51?
+- Does the retail script VM deliver the `begin` and disconnect events to
+  the two prototype threads in the expected order?
 - Can the server script VM create, track, and remove AI actors in multiplayer?
 - Which single-player mission entities and scripts depend on single-player-only
   engine functions?
