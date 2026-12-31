@@ -42,29 +42,36 @@ CoDUO_InstallCallbacks()
 }
 
 /*
-    The stock connect handler waits for "begin" and then manages the normal
-    team/weapon menus. Start our own short-lived thread first so player
-    registration can happen when "begin" is signalled without blocking or
-    replacing the stock handler.
+    Count the accepted connection callback without adding another waiter
+    for the stock "begin" event. Some script VMs schedule event waiters
+    competitively; taking the same event as the stock gametype could prevent
+    its normal team/weapon menu handler from continuing.
 */
 CoDUO_PlayerConnect()
 {
-    self thread CoDUO_RegisterPlayerOnBegin();
+    if (!isdefined(self.coop_registered) || !self.coop_registered)
+    {
+        self.coop_registered = 1;
+        level.coop_player_count = level.coop_player_count + 1;
+
+        CoDUO_UpdateSquadObjective();
+
+        // Repeat the state after a short delay so a joining client can see it.
+        self thread CoDUO_AnnounceCurrentObjective();
+    }
+
     [[level.coop_default_player_connect]]();
 }
 
-CoDUO_RegisterPlayerOnBegin()
+CoDUO_AnnounceCurrentObjective()
 {
     self endon("disconnect");
-    self waittill("begin");
+    wait 1.0;
 
-    if (isdefined(self.coop_registered) && self.coop_registered)
-        return;
-
-    self.coop_registered = 1;
-    level.coop_player_count = level.coop_player_count + 1;
-
-    CoDUO_UpdateSquadObjective();
+    if (level.coop_objective_state == 1)
+        iprintlnbold("Co-op objective state: Rally the Squad complete");
+    else
+        iprintlnbold("Co-op objective state: waiting for a second player");
 }
 
 /*
