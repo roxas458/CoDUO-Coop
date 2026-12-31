@@ -341,7 +341,7 @@ clients. No campaign support is claimed at this milestone.
 
 ### 0.2.0 — Co-op gameplay foundation
 
-**Status: gameplay systems implemented in source; retail compile and runtime validation pending**
+**Status: source foundation implemented; module startup and first-player registration observed in one local game session; shared-objective and multi-client validation pending**
 
 - [x] Define a reusable server-side player roster with monotonically increasing per-connection IDs.
 - [x] Separate connected, begun, spawned, alive, dead, and spectator states using stock player lifecycle fields.
@@ -354,7 +354,8 @@ clients. No campaign support is claimed at this milestone.
 - [x] Add a real map interaction using the existing mp_foy flag1 capture trigger (test with stock Domination, g_gametype dom).
 - [x] Add a one-shot co-op event observer for the existing belltower_damage trigger.
 - [x] Add source-contract tests and diagnostics for objective/event transitions.
-- [ ] Compile and load the module in retail UO 1.51.
+- [x] Observe the module entry point and first player-registration message in the user's local one-client game session (exact patch/build identity not recorded).
+- [ ] Verify all remaining GSC calls, weapon-slot getters, trigger observers, and lifecycle behaviour against the target retail UO 1.51 runtime.
 - [ ] Verify individual player profile snapshots against real client health, weapons, and ammunition.
 - [ ] Complete foy_rally with two retail clients entering the flag1 trigger.
 - [ ] Verify late join, repeated trigger entry, disconnect, and replacement-player flows.

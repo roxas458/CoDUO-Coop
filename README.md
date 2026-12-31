@@ -40,11 +40,12 @@ ammunition, inventory, and player state.
 | `mp_foy` flag interaction requiring two distinct players | Implemented in source |
 | `mp_foy` belltower damage event observer | Implemented in source |
 | Shared item-pickup ownership / duplicate prevention | Not implemented |
-| GSC startup / first player registration | User-observed in local game; exact executable build and full runtime coverage still need recording |
-| Two-client objective synchronization | Not yet tested |
+| GSC module startup and first player registration | Observed by user in a one-client local session; exact game patch/build not recorded |
+| Two-client shared objective completion | Not tested |
+| Detailed player snapshots, late join and disconnect recovery | Not tested |
+| Belltower observer coexistence with stock damage thread | Not tested |
 | Local PK3/IWD campaign metadata inspector | Implemented; full-install scan pending |
 | Full single-player campaign inventory | Pending local scan |
-| Two-client retail interaction test | Not yet performed |
 | Campaign mission conversion / enemy AI synchronisation | Not started |
 | Co-op campaign saves / reconnect | Not started |
 
