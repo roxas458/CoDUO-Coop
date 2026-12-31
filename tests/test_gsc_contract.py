@@ -36,12 +36,21 @@ class CoOpScriptContractTests(unittest.TestCase):
         self.assertIn("[[level.coop_default_player_connect]]();", self.script)
         self.assertIn("[[level.coop_default_player_disconnect]]();", self.script)
 
-    def test_registers_players_after_begin(self) -> None:
-        self.assertIn("self thread CoDUO_RegisterPlayerOnBegin();", self.script)
-        self.assertIn('self waittill("begin");', self.script)
+    def test_registers_player_in_connect_callback(self) -> None:
+        self.assertIn("CoDUO_PlayerConnect()", self.script)
         self.assertIn("self.coop_registered = 1;", self.script)
         self.assertIn(
             "level.coop_player_count = level.coop_player_count + 1;",
+            self.script,
+        )
+        self.assertIn("CoDUO_UpdateSquadObjective();", self.script)
+        self.assertNotIn('self waittill("begin");', self.script)
+
+    def test_replays_current_objective_for_late_joining_player(self) -> None:
+        self.assertIn("self thread CoDUO_AnnounceCurrentObjective();", self.script)
+        self.assertIn("wait 1.0;", self.script)
+        self.assertIn(
+            "Co-op objective state: Rally the Squad complete",
             self.script,
         )
 
