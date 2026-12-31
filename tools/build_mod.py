@@ -31,8 +31,12 @@ def collect_files(source: Path) -> list[tuple[Path, str]]:
         relative = path.relative_to(root).as_posix()
         archive_path = PurePosixPath(relative)
 
-        if archive_path.is_absolute() or any(
-            part in ("", ".", "..") for part in archive_path.parts
+        if (
+            archive_path.is_absolute()
+            or "\\" in relative
+            or ":" in relative
+            or any(ord(character) < 32 for character in relative)
+            or any(part in ("", ".", "..") for part in archive_path.parts)
         ):
             raise ValueError(f"Unsafe archive path: {relative}")
 
@@ -59,8 +63,11 @@ def build_archive(source: Path, output: Path) -> int:
     """Write the PK3 archive and return the number of included files."""
     files = collect_files(source)
     source_root = source.resolve(strict=True)
-    output_path = output.resolve()
 
+    if output.is_symlink():
+        raise ValueError(f"Output path must not be a symbolic link: {output}")
+
+    output_path = output.resolve()
     if output_path.is_relative_to(source_root):
         raise ValueError("Output archive must be outside the source directory")
 
