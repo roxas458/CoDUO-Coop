@@ -1,22 +1,23 @@
 # CoDUO-Coop
 
-**A community-made cooperative campaign mod for Call of Duty: United Offensive.**
+**An independent co-op campaign project for Call of Duty: United Offensive.**
 
 The final goal is a complete **2–4 player co-op version of the original
 single-player campaign**. Players will share mission progress, objectives,
 encounters, and scripted events while keeping their own health, weapons,
 ammunition, inventory, and player state.
 
-> **Development status: 0.1.1 source hardening complete; retail validation pending.**
-> The current test is a multiplayer callback and shared-objective slice on
-> `mp_foy`. It is not yet a playable co-op campaign.
+> **Development status: 0.2.0 gameplay foundation implemented in source; retail UO 1.51 validation pending.**
+> The current prototype uses `mp_foy` to exercise player profiles, shared
+> objective state, a world interaction, and a map event. It is not yet a
+> playable campaign conversion.
 
 ## Project goals
 
 - Play the original United Offensive campaign together.
 - Support two to four human players.
-- Keep each player's movement, weapons, health, and inventory independent.
-- Synchronise mission objectives and important world events.
+- Keep each player's movement, health, weapons, ammunition, and inventory independent.
+- Synchronise mission objectives and important world events from the server.
 - Keep enemies and scripted encounters authoritative on the server.
 - Support reconnecting and restoring a session where the engine permits it.
 - Support LAN and internet sessions, including VPN-based LAN tools.
@@ -27,19 +28,24 @@ ammunition, inventory, and player state.
 | Component | Status |
 | --- | --- |
 | Deterministic PK3 packager | Implemented |
-| Local stock-map patching | Implemented |
+| User-supplied stock-map patching | Implemented |
 | Stock `mp_foy` map logic preserved by builder | Implemented |
-| GSC source-contract tests | Added |
 | Connect/disconnect callback wrappers | Implemented in source |
-| Callback install timeout and fail-closed path | Implemented in source |
-| Duplicate-connect guard and disconnect underflow guard | Implemented in source |
-| Per-player late-join objective message | Implemented in source |
-| Shared `Rally the Squad` objective | Implemented in source |
+| Bounded callback installer / fail-closed path | Implemented in source |
+| Per-connection player IDs and server-side roster | Implemented in source |
+| Player lifecycle: connected, begun, spawned, alive, dead, spectator | Implemented in source; retail verification pending |
+| Individual health, weapon, inventory-slot and ammo snapshots | Implemented in source |
+| Versioned shared objective state and event sequence | Implemented in source |
+| Private late-join objective replay | Implemented in source |
+| `mp_foy` flag interaction requiring two distinct players | Implemented in source |
+| `mp_foy` belltower damage event observer | Implemented in source |
+| Shared item-pickup ownership / duplicate prevention | Not implemented |
 | Retail UO 1.51 GSC compile/load test | Not yet performed |
-| Two-client retail server test | Not yet performed |
-| Campaign mission conversion | Not started |
-| Enemy AI synchronisation | Not started |
+| Two-client retail interaction test | Not yet performed |
+| Campaign mission conversion / enemy AI synchronisation | Not started |
 | Co-op campaign saves / reconnect | Not started |
+
+See [`ROADMAP.md`](ROADMAP.md) for milestones and the exact validation gates.
 
 ## Build a local UO test PK3
 
@@ -69,28 +75,33 @@ original map script. It is for local testing only and must not be uploaded,
 shared, or redistributed. The repository stores only our own module and
 patching tool; each tester builds from their own lawful game installation.
 
-## First in-game test
+## 0.2.0 gameplay slice
 
-The CoDUO module is `mod/maps/mp/_coduo_coop.gsc`. The build tool injects
-`level thread maps\mp\_coduo_coop::main();` into the existing stock
-`maps/mp/mp_foy.gsc`. This preserves the map's original setup, including
-its original effects, vehicle, and layout functions; the repository no
-longer replaces the stock map script with a reduced custom file.
+The module is `mod/maps/mp/_coduo_coop.gsc`. It wraps the stock connect and
+disconnect callbacks and keeps a separate profile on each player entity.
+Profiles snapshot health, team, position, current weapon, and the weapon,
+reserve-ammo, and clip-ammo values for UO weapon slots. These snapshots are
+not merged into a shared inventory; the game remains responsible for each
+player's actual weapon state.
 
-The module wraps the stock multiplayer connect/disconnect callbacks, counts
-each incoming connection once, forwards to the original handlers, and updates
-the server-owned `Rally the Squad` test objective. The objective completes
-when two connections reach the gametype callback and pauses if the count falls
-below two. A joining player receives the current objective state privately.
+The shared objective `foy_rally` uses explicit `hidden`, `active`, `completed`,
+`failed`, and `paused` states with a monotonically increasing version. The
+prototype uses the stock **Domination (`g_gametype dom`)** rules on `mp_foy`
+to exercise that map-defined flag trigger. Once two players are connected,
+the objective becomes active. Two different living players must enter the
+existing `flag1` capture trigger to complete it. This is a systems test, not
+the final campaign game mode.
+An unfinished interaction is removed when that player disconnects.
 
-The counter currently tracks connections at callback entry, not proof that a
-client has fully spawned. That distinction remains part of the next lifecycle
-milestone. GSC compilation and multiplayer behaviour still need validation
-on retail UO 1.51.
+The module also observes the existing `belltower_damage` trigger and emits a
+one-shot, sequenced co-op event when the tower is hit. The stock map's own
+belltower response remains in place. Both observers are attached only after
+the stock map and gametype callback setup have run.
 
-For an isolated test, place the generated PK3 in a separate UO mod directory
-and select that directory through the game's `fs_game` setting. Keep the
-original game archives untouched. Do not redistribute the generated PK3.
+These are source-level features, not a claim of confirmed retail behaviour.
+The lifecycle fields, weapon-slot getters, multiple trigger listeners, script
+compilation, map load order, and two-client behaviour must still be verified
+against the user's UO 1.51 installation.
 
 ## Technical direction
 
@@ -101,15 +112,16 @@ be implemented reliably through the script VM.
 Useful technical references:
 
 - [United Offensive 1.51 patch notes](https://www.gamefront.com/games/call-of-duty-united-offensive/file/call-of-duty-united-offensive-1-51-patch)
-- [United Offensive GSC scripting example](https://www.moddb.com/games/call-of-duty-united-offensive/tutorials/teleporting-players)
+- [United Offensive GSC trigger example](https://www.moddb.com/games/call-of-duty-united-offensive/tutorials/sounds-in-coduo)
+- [United Offensive `mp_foy.gsc` research archive](https://github.com/nonsensation/CoDScriptArchive/blob/967f813108564cb8931edeb0d282a27288215fc8/CoD-UO/maps/mp/mp_foy.gsc)
 - [vcod — UO 1.51 feature notes](https://github.com/janost/vcod/blob/master/docs/features/uo.md)
+- [vcod — UO GSC object model research](https://github.com/janost/vcod/blob/master/docs/research/cod11-gsc-object-model.md)
 - [vcod — GSC language and callback research](https://github.com/janost/vcod/blob/master/docs/research/cod11-gsc-language.md)
 - [Open CoD:UO](https://github.com/opencoduo/coduomp) — a separate reconstructed multiplayer source project; referenced for research, not included here.
 
-See the canonical [ROADMAP](ROADMAP.md) for the complete co-op vision,
-milestones, compatibility gates, and cross-chat handoff. See [Technical
-Research](docs/TECHNICAL_RESEARCH.md) and [Mod Structure](docs/MOD_STRUCTURE.md)
-for implementation details.
+See [Technical Research](docs/TECHNICAL_RESEARCH.md),
+[Mod Structure](docs/MOD_STRUCTURE.md), and
+[Co-op gameplay 0.2.0](docs/COOP_GAMEPLAY_0.2.md) for implementation details.
 
 ## Legal and project boundary
 

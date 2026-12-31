@@ -178,3 +178,58 @@ inspection, so this project does not copy or depend on its source.
 
 No answer should be treated as confirmed until tested against a legitimate
 game installation or supported source build.
+
+
+## 0.2.0 player state, objectives, and Foy events
+
+The 0.2.0 module adds a per-connection roster entry and a separate
+coop_profile struct on each player entity. It snapshots health, origin, team,
+current weapon, and inventory/ammunition by UO weapon slot. The engine still
+owns actual player state; no player's inventory is copied to another player
+or into a shared pool.
+
+Research notes for the CoD/UO GSC object model describe the player methods
+getCurrentWeapon, getWeaponSlotWeapon, getWeaponSlotAmmo, and
+getWeaponSlotClipAmmo, and United Offensive's weapon-slot additions. These
+methods are used to read each profile. This is source/API research, not a
+successful compile of our script; exact method calls must still be verified
+on retail UO 1.51.
+
+The lifecycle observer polls stock pers["team"], sessionstate, and health
+fields. It intentionally does not wait a second time for begin, so the stock
+connect handler remains the only owner of the stock team/weapon menu flow.
+begun is inferred from the stock team field, while spawned and alive are
+distinguished from sessionstate == "playing" and health. These transitions
+need a retail test, particularly around reconnect and map restart.
+
+The stock mp_foy.gsc research reference shows flag1 as a map-defined flag
+capture trigger and belltower_damage as the trigger used by the original
+belltower damage thread. The stock dom.gsc script identifies flag capture
+triggers as trigger_multiple entities and its capture loop waits for the
+trigger notify. The 0.2.0 module attaches observers after stock callback
+setup: two distinct registered players entering flag1 complete the shared
+foy_rally objective, while a belltower_damage notify emits a one-shot CoDUO
+event. The prototype uses stock Domination (g_gametype dom) to initialise
+the existing flag interaction; it is not the intended final campaign mode.
+The original map script and its radiusDamage behaviour are not replaced.
+
+The objective state is server-owned and versioned. A state change increments
+level.coop_objective_version; the event stream increments
+level.coop_event_sequence. Late joiners receive the current objective version
+and most recent event privately. This is not yet a client-side network
+receiver that rejects stale packets. The version is currently server-side
+ordering metadata plus a state replay; stronger client-side stale-update
+filtering remains open.
+
+The stock belltower thread and the CoDUO observer both wait for the same
+trigger notification. The GSC source shows both consumers, but their
+coexistence still requires an in-game retail test. Python source-contract tests
+do not validate GSC compilation or trigger-listener behaviour.
+
+Research references:
+
+- https://github.com/janost/vcod/blob/master/docs/research/cod11-gsc-object-model.md
+- https://github.com/janost/vcod/blob/master/docs/research/coduo-diff.md
+- https://github.com/nonsensation/CoDScriptArchive/blob/967f813108564cb8931edeb0d282a27288215fc8/CoD-UO/maps/mp/mp_foy.gsc
+- https://github.com/nonsensation/CoDScriptArchive/blob/967f813108564cb8931edeb0d282a27288215fc8/CoD-UO/maps/mp/gametypes/dom.gsc
+- https://www.moddb.com/games/call-of-duty-united-offensive/tutorials/sounds-in-coduo

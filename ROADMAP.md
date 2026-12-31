@@ -3,7 +3,7 @@
 **Last updated:** 2026-12-31  
 **Repository:** https://github.com/roxas458/CoDUO-Coop  
 **Default branch:** `main`  
-**Current milestone:** 0.1.1 — Compatibility and reliability pass  
+**Current milestone:** 0.2.0 — Co-op gameplay foundation  
 **Primary game target:** Call of Duty: United Offensive, patch 1.51
 
 This is the canonical long-term project document. Read it before continuing work
@@ -337,23 +337,37 @@ clients. No campaign support is claimed at this milestone.
 
 ### 0.2.0 — Co-op gameplay foundation
 
-- [ ] Define a reusable server-side player roster with stable per-session IDs.
-- [ ] Separate connected, begun, spawned, alive, dead, and spectator states.
-- [ ] Track each player's health, weapon, ammunition, and inventory without
-  merging player state.
-- [ ] Define objective identifiers and explicit objective states:
-  hidden, active, completed, failed, and paused.
-- [ ] Add objective activation/completion events and late-join state replay.
-- [ ] Add a server-side event sequence or version so clients can ignore stale
-  objective updates.
-- [ ] Add reliable death, respawn, and disconnect handling.
-- [ ] Verify item pickup ownership and prevent duplicate shared pickups.
-- [ ] Build a simple world trigger objective on a test map.
-- [ ] Add developer diagnostics for state transitions and desynchronisation.
+**Status: gameplay systems implemented in source; retail compile and runtime validation pending**
 
-**Exit condition:** two players can complete a real world-trigger objective
-together, including a late join and a disconnect, while the server remains
-the source of truth.
+- [x] Define a reusable server-side player roster with monotonically increasing per-connection IDs.
+- [x] Separate connected, begun, spawned, alive, dead, and spectator states using stock player lifecycle fields.
+- [x] Capture each player's health, position, team, current weapon, weapon slots, reserve ammunition, and clip ammunition in a distinct profile.
+- [x] Define objective identifiers and explicit states: hidden, active, completed, failed, and paused.
+- [x] Add server-side objective activation/completion events and private late-join state replay.
+- [x] Add a monotonic server-side objective version and event sequence.
+- [x] Add source-level death, respawn, and disconnect bookkeeping while preserving stock lifecycle callbacks.
+- [ ] Verify item pickup ownership and prevent duplicate shared pickups.
+- [x] Add a real map interaction using the existing mp_foy flag1 capture trigger (test with stock Domination, g_gametype dom).
+- [x] Add a one-shot co-op event observer for the existing belltower_damage trigger.
+- [x] Add source-contract tests and diagnostics for objective/event transitions.
+- [ ] Compile and load the module in retail UO 1.51.
+- [ ] Verify individual player profile snapshots against real client health, weapons, and ammunition.
+- [ ] Complete foy_rally with two retail clients entering the flag1 trigger.
+- [ ] Verify late join, repeated trigger entry, disconnect, and replacement-player flows.
+- [ ] Verify the belltower observer does not interfere with the stock radius-damage thread.
+- [ ] Repeat tests with three/four clients and unmodified stock clients.
+
+The current implementation stores authoritative objective and event versions on
+the server and replays the latest values to a joining client. It does not yet
+include a custom client-side packet receiver that rejects stale updates.
+The first interaction depends on the stock Domination gametype to initialise
+the existing Foy flag trigger; this is only a test harness for shared
+interaction logic, not the intended campaign mode.
+
+**Exit condition:** two retail UO 1.51 clients complete a real world-trigger
+objective together, each player's state remains independent, and a late join
+and disconnect do not desynchronise the session. Stock map events must remain
+intact. Static Python tests alone do not satisfy this gate.
 
 ### 0.3.0 — Campaign feasibility and first playable slice
 
@@ -511,6 +525,7 @@ not replace testing our exact script in the retail UO 1.51 script VM.
 - `THIRD_PARTY_NOTICES.md` — external references and licensing boundaries.
 - `docs/TECHNICAL_RESEARCH.md` — researched engine and scripting constraints.
 - `docs/MOD_STRUCTURE.md` — PK3 layout and build procedure.
+- `docs/COOP_GAMEPLAY_0.2.md` — 0.2.0 player, objective, and event systems.
 - `mod/maps/mp/_coduo_coop.gsc` — current GSC multiplayer module.
 - `tools/build_mod.py` — deterministic PK3 packager.
 - `tests/test_build_mod.py` — PK3 packager tests.
