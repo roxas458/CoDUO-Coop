@@ -25,10 +25,8 @@ class BuildModTests(unittest.TestCase):
     def test_builds_valid_archive_with_relative_paths(self) -> None:
         nested = self.source / "maps" / "mp"
         nested.mkdir(parents=True)
-        (nested / "mp_foy.gsc").write_text(
-            'main()\\n{\\n    iprintlnbold("loaded");\\n}\\n',
-            encoding="utf-8",
-        )
+        script = 'main()\\n{\\n    iprintlnbold("loaded");\\n}\\n'
+        (nested / "mp_foy.gsc").write_text(script, encoding="utf-8")
         output = self.root / "dist" / "CoDUO-Coop.pk3"
 
         count = build_archive(self.source, output)
@@ -38,6 +36,9 @@ class BuildModTests(unittest.TestCase):
         with zipfile.ZipFile(output, "r") as archive:
             self.assertEqual(archive.namelist(), ["maps/mp/mp_foy.gsc"])
             self.assertIsNone(archive.testzip())
+            self.assertEqual(
+                archive.read("maps/mp/mp_foy.gsc").decode("utf-8"), script
+            )
             info = archive.getinfo("maps/mp/mp_foy.gsc")
             self.assertEqual(info.date_time, (1980, 1, 1, 0, 0, 0))
 
