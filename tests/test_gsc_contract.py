@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import unittest
 from pathlib import Path
 
@@ -13,9 +14,14 @@ class CoOpScriptContractTests(unittest.TestCase):
         cls.script = MODULE_SCRIPT.read_text(encoding="utf-8")
 
     def function_body(self, name: str) -> str:
-        marker = f"{name}()"
-        start = self.script.index(marker)
-        opening = self.script.index("{", start)
+        match = re.search(
+            rf"(?m)^[ \\t]*{re.escape(name)}\\s*\\(\\s*\\)\\s*\\{{",
+            self.script,
+        )
+        if match is None:
+            self.fail(f"Function {name} was not found")
+
+        opening = self.script.index("{", match.start())
         depth = 0
         for index in range(opening, len(self.script)):
             if self.script[index] == "{":
@@ -28,7 +34,7 @@ class CoOpScriptContractTests(unittest.TestCase):
 
     def test_module_has_own_entrypoint_and_no_stock_map_replacement(self) -> None:
         self.assertIn("CoDUO-Coop 0.1.1: compatibility module loaded", self.script)
-        self.assertNotIn("maps\\mp\\mp_foy_fx::main();", self.script)
+        self.assertNotIn("maps\\\\mp\\\\mp_foy_fx::main();", self.script)
 
     def test_installs_only_connect_and_disconnect_wrappers(self) -> None:
         installer = self.function_body("CoDUO_InstallCallbacks")
@@ -91,7 +97,7 @@ class CoOpScriptContractTests(unittest.TestCase):
         announce = self.function_body("CoDUO_AnnounceCurrentObjective")
         self.assertIn("self iprintlnbold(", announce)
         self.assertNotIn("\\n    iprintlnbold(", announce)
-        self.assertIn("self endon(\"disconnect\");", announce)
+        self.assertIn('self endon("disconnect");', announce)
 
     def test_disconnect_is_idempotent_and_prevents_underflow(self) -> None:
         disconnect = self.function_body("CoDUO_PlayerDisconnect")
@@ -100,11 +106,11 @@ class CoOpScriptContractTests(unittest.TestCase):
             disconnect,
         )
         self.assertIn("self.coop_registered = 0;", disconnect)
+        self.assertIn("if (level.coop_player_count > 0)", disconnect)
         self.assertIn(
-            "if (level.coop_player_count > 0)",
+            "else\\n            level.coop_player_count = 0;",
             disconnect,
         )
-        self.assertIn("else\n            level.coop_player_count = 0;", disconnect)
         self.assertLess(
             disconnect.index("CoDUO_UpdateSquadObjective();"),
             disconnect.index("[[level.coop_default_player_disconnect]]();"),
