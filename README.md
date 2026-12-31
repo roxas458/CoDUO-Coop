@@ -7,10 +7,10 @@ single-player campaign**. Players will share mission progress, objectives,
 encounters, and scripted events while keeping their own health, weapons,
 ammunition, inventory, and player state.
 
-> **Development status: 0.2.0 gameplay foundation implemented in source; retail UO 1.51 validation pending.**
-> The current prototype uses `mp_foy` to exercise player profiles, shared
-> objective state, a world interaction, and a map event. It is not yet a
-> playable campaign conversion.
+> **Development status: the 0.2.0 module startup and first player-registration message have been observed in the user's local game; multi-client validation remains pending.**
+> The `mp_foy` prototype is still a systems test, not a playable campaign
+> conversion. The 0.3.0 groundwork adds a local metadata-only campaign-script
+> inventory tool.
 
 ## Project goals
 
@@ -33,19 +33,36 @@ ammunition, inventory, and player state.
 | Connect/disconnect callback wrappers | Implemented in source |
 | Bounded callback installer / fail-closed path | Implemented in source |
 | Per-connection player IDs and server-side roster | Implemented in source |
-| Player lifecycle: connected, begun, spawned, alive, dead, spectator | Implemented in source; retail verification pending |
+| Player lifecycle: connected, begun, spawned, alive, dead, spectator | Source implementation; first player registration observed, detailed state snapshots pending |
 | Individual health, weapon, inventory-slot and ammo snapshots | Implemented in source |
 | Versioned shared objective state and event sequence | Implemented in source |
 | Private late-join objective replay | Implemented in source |
 | `mp_foy` flag interaction requiring two distinct players | Implemented in source |
 | `mp_foy` belltower damage event observer | Implemented in source |
 | Shared item-pickup ownership / duplicate prevention | Not implemented |
-| Retail UO 1.51 GSC compile/load test | Not yet performed |
+| GSC startup / first player registration | User-observed in local game; exact executable build and full runtime coverage still need recording |
+| Two-client objective synchronization | Not yet tested |
+| Local PK3/IWD campaign metadata inspector | Implemented; full-install scan pending |
+| Full single-player campaign inventory | Pending local scan |
 | Two-client retail interaction test | Not yet performed |
 | Campaign mission conversion / enemy AI synchronisation | Not started |
 | Co-op campaign saves / reconnect | Not started |
 
 See [`ROADMAP.md`](ROADMAP.md) for milestones and the exact validation gates.
+
+## Campaign source inventory
+
+The read-only inspector scans the user's local `.pk3` and `.iwd` archives and
+reports map GSC paths, likely function names, script references, entity
+targetnames, and event names. It does not write GSC source or game assets.
+
+```powershell
+python tools/inspect_campaign.py --game-root "C:\Games\Call of Duty + United Offensive" --output "$env:USERPROFILE\Desktop\CoDUO-campaign-inventory.md"
+```
+
+Review the generated report before selecting a first single-player mission
+segment. See [Campaign Feasibility 0.3](docs/CAMPAIGN_FEASIBILITY_0.3.md)
+and the [Mission Audit Template](docs/MISSION_AUDIT_TEMPLATE.md).
 
 ## Build a local UO test PK3
 

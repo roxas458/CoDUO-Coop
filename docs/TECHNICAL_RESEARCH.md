@@ -233,3 +233,34 @@ Research references:
 - https://github.com/nonsensation/CoDScriptArchive/blob/967f813108564cb8931edeb0d282a27288215fc8/CoD-UO/maps/mp/mp_foy.gsc
 - https://github.com/nonsensation/CoDScriptArchive/blob/967f813108564cb8931edeb0d282a27288215fc8/CoD-UO/maps/mp/gametypes/dom.gsc
 - https://www.moddb.com/games/call-of-duty-united-offensive/tutorials/sounds-in-coduo
+
+
+## 0.3 local campaign-script metadata inventory
+
+The repository now includes `tools/inspect_campaign.py`, a standard-library
+utility for scanning PK3/IWD archives in a user's local UO installation. It
+aggregates map GSC paths across archives and reports likely function
+definitions, namespaced script references, entity targetnames, and event names
+used with wait/notify/end conditions. The report does not include script
+bodies or game assets.
+
+This is a reconnaissance aid, not a full GSC parser or dependency graph.
+The `maps/sp/` path classification is only a candidate hint. Scripts may
+depend on entity data, BSP contents, shared engine code, or runtime functions
+that cannot be inferred from these text identifiers. Presence in an archive
+does not establish that the multiplayer executable can load the map.
+
+A smoke run against the user's supplied archive containing only
+`maps/mp/mp_foy.gsc` found one multiplayer script, its apparent function
+names, ten namespaced script references, seven targetnames, and the
+`trigger` event. This tested the scanner against the real supplied archive,
+but it is not an inventory of the full game installation.
+
+## User-observed one-client runtime smoke
+
+The user reported that the game displayed the CoDUO-Coop startup diagnostics
+and the message `soldier joined the co-op session`. This indicates that the
+module ran far enough to emit its startup and first-player registration
+messages in that local session. The user did not run a second client. Shared
+objective completion, late join, disconnect recovery, player snapshot
+accuracy, and three/four-client behaviour remain unverified.

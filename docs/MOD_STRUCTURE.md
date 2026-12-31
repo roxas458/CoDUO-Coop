@@ -7,6 +7,15 @@
         └── mp/
             └── _coduo_coop.gsc
 
+    tools/
+    ├── build_mod.py
+    └── inspect_campaign.py
+
+    tests/
+    ├── test_build_mod.py
+    ├── test_campaign_inspector.py
+    └── test_gsc_contract.py
+
 The repository deliberately does not contain a replacement
 maps/mp/mp_foy.gsc. United Offensive's mp_foy map already has a stock map
 script with map setup, effects, vehicle threads, layout functions, and other
@@ -70,11 +79,26 @@ same trigger notify must be confirmed in the retail runtime.
 See docs/COOP_GAMEPLAY_0.2.md for the state model, objective flow, known
 limits, and manual test checklist.
 
+## Campaign source inventory
+
+`tools/inspect_campaign.py` recursively scans local `.pk3` and `.iwd`
+archives and reports metadata for `maps/**/*.gsc` entries. It identifies
+archive locations, likely function definitions, namespaced script references,
+entity targetnames, and event names. It merges duplicate map-script paths
+across archives.
+
+The inspector does not extract GSC files to disk and never writes script
+bodies or game assets into its report. Its classifications and regex-derived
+references are research hints only, not proof of campaign or multiplayer
+compatibility. See `docs/CAMPAIGN_FEASIBILITY_0.3.md` and
+`docs/MISSION_AUDIT_TEMPLATE.md`.
+
 ## Build and tests
 
 Requirements: Python 3.10 or newer, standard library only.
 
     python tools/build_mod.py --stock-pk3 "C:\Path\To\UO\uo\pak5.pk3"
+    python tools/inspect_campaign.py --game-root "C:\Path\To\United Offensive"
     python -m unittest discover -s tests -v
 
 The example PK3 path is illustrative. Supply the actual archive that contains

@@ -3,7 +3,7 @@
 **Last updated:** 2026-12-31  
 **Repository:** https://github.com/roxas458/CoDUO-Coop  
 **Default branch:** `main`  
-**Current milestone:** 0.2.0 — Co-op gameplay foundation  
+**Current milestone:** 0.3.0 — Campaign feasibility groundwork  
 **Primary game target:** Call of Duty: United Offensive, patch 1.51
 
 This is the canonical long-term project document. Read it before continuing work
@@ -229,14 +229,17 @@ admission enforcement are still future work.
 | Deterministic PK3 packager and stock-map patcher | Implemented |
 | Stock mp_foy map logic preserved by local builder | Implemented |
 | Atomic PK3 output and CRC validation | Implemented |
-| Python tests on local mirror | 32 passed (10 builder, 22 GSC source-contract) |
+| Existing builder/GSC tests | 32 passed in the previous validation run (10 builder, 22 GSC source-contract) |
+| New campaign-inspector tests | 9 passed locally; full combined suite not yet run |
+| Local PK3/IWD campaign metadata inspector | Implemented; full-install inventory pending |
+| One-client runtime smoke | User observed module startup and the player-join message; two-client behaviour remains untested |
 | Separate _coduo_coop.gsc module | Implemented |
 | Bounded callback installer / fail-closed path | Implemented in source |
 | Individual per-connection roster and stable session IDs | Implemented in source |
 | Player lifecycle states and individual health/weapon/ammo snapshots | Implemented in source |
 | Versioned shared objective state and private late-join replay | Implemented in source |
 | Existing mp_foy flag interaction and belltower event observers | Implemented in source |
-| Retail UO 1.51 GSC compile/load | Not yet verified |
+| Retail UO 1.51 GSC compile/load | Startup and first player registration observed by the user; exact executable build and full feature coverage still need recording |
 | Retail two-client objective and individual-state test | Not yet performed |
 | Late-join/disconnect and three/four-client tests | Not yet performed |
 | Shared item-pickup ownership / duplicate prevention | Not implemented |
@@ -372,6 +375,14 @@ intact. Static Python tests alone do not satisfy this gate.
 
 ### 0.3.0 — Campaign feasibility and first playable slice
 
+**Status: metadata-only inspection tooling implemented; full local campaign inventory and mission feasibility review pending**
+
+- [x] Add a read-only inspector for local PK3/IWD archives that reports map GSC metadata without extracting or publishing retail source.
+- [x] Detect likely function definitions, namespaced script references, map entity targetnames, and script event names.
+- [x] Merge duplicate script paths across archives and report unreadable archive warnings.
+- [x] Add a reusable per-mission audit template.
+- [ ] Run the inspector against the user's complete United Offensive installation.
+- [ ] Review all single-player map script candidates and identify mission entry points and shared helper dependencies.
 - [ ] Create an inventory of every original UO single-player campaign mission.
 - [ ] Record its map, scripts, objectives, AI, vehicles, triggers, cinematics,
   checkpoints, and dependencies.
@@ -527,9 +538,13 @@ not replace testing our exact script in the retail UO 1.51 script VM.
 - `docs/TECHNICAL_RESEARCH.md` — researched engine and scripting constraints.
 - `docs/MOD_STRUCTURE.md` — PK3 layout and build procedure.
 - `docs/COOP_GAMEPLAY_0.2.md` — 0.2.0 player, objective, and event systems.
+- `docs/CAMPAIGN_FEASIBILITY_0.3.md` — local inventory workflow and limits.
+- `docs/MISSION_AUDIT_TEMPLATE.md` — per-mission feasibility worksheet.
 - `mod/maps/mp/_coduo_coop.gsc` — current GSC multiplayer module.
 - `tools/build_mod.py` — deterministic PK3 packager.
+- `tools/inspect_campaign.py` — metadata-only local campaign-script inspector.
 - `tests/test_build_mod.py` — PK3 packager tests.
+- `tests/test_campaign_inspector.py` — local archive inventory tests.
 - `tests/test_gsc_contract.py` — static checks for the prototype's script
   contract. These do not compile GSC.
 
@@ -543,7 +558,7 @@ When continuing this project in another chat:
 2. Read `docs/TECHNICAL_RESEARCH.md` and `docs/MOD_STRUCTURE.md`.
 3. Inspect the latest `main` branch before editing; do not rely on an old
    chat's description of the source.
-4. Continue from the current unchecked items under milestone 0.1.1.
+4. Continue campaign-feasibility work under milestone 0.3.0 while keeping the 0.2.0 two-client acceptance gate open. Do not mark 0.2.0 complete based only on the one-client smoke observation.
 5. Keep the final destination unchanged: **a complete 2–4 player cooperative
    version of the original United Offensive single-player campaign**.
 6. Preserve stock callbacks and stock multiplayer behaviour.
@@ -553,7 +568,9 @@ When continuing this project in another chat:
 9. Do not commit original game assets or third-party source code without
    documented rights and required notices.
 
-**Next concrete task:** build from the user's real UO 1.51 PK3, verify that the
-patched `mp_foy.gsc` preserves every stock map function, then compile and test
-the module on a retail server with two, three, and four clients. Fix any GSC
-compiler or callback issues before beginning campaign conversion.
+**Next concrete task:** run `tools/inspect_campaign.py` against the user's
+complete United Offensive installation and review the metadata-only report.
+Use it to map the single-player mission scripts and shared dependencies, then
+select one contained segment for a feasibility audit. Keep the two-client
+0.2.0 shared-objective test open; the observed single-client startup does not
+satisfy that milestone's exit condition.

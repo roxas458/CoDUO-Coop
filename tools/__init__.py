@@ -1,0 +1,1 @@
+"""CoDUO-Coop development tools."""

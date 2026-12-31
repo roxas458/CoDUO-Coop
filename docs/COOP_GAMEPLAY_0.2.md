@@ -133,3 +133,13 @@ fabricated, and no stock map function is replaced.
   https://github.com/janost/vcod/blob/master/docs/research/cod11-gsc-object-model.md
 - vcod United Offensive differences and weapon-slot research:
   https://github.com/janost/vcod/blob/master/docs/research/coduo-diff.md
+
+
+## User-observed smoke check
+
+The user reported seeing the CoDUO-Coop startup messages and
+`soldier joined the co-op session` in a local one-client game session. Record
+this as a successful startup/first-registration observation only. The user
+chose not to start a second client, so shared objective activation and
+completion remain untested. This observation does not satisfy the 0.2.0
+two-client acceptance condition.
