@@ -25,7 +25,7 @@ class BuildModTests(unittest.TestCase):
     def test_builds_valid_archive_with_relative_paths(self) -> None:
         nested = self.source / "maps" / "mp"
         nested.mkdir(parents=True)
-        script = 'main()\\n{\\n    iprintlnbold("loaded");\\n}\\n'
+        script = 'main()\n{\n    iprintlnbold("loaded");\n}\n'
         (nested / "mp_foy.gsc").write_text(script, encoding="utf-8")
         output = self.root / "dist" / "CoDUO-Coop.pk3"
 
