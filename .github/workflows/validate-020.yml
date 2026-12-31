@@ -87,6 +87,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: CoDUO-Coop-0.2.0-SYNTHETIC-NOT-PLAYABLE
-          path: \${{ runner.temp }}/coduo-smoke/
+          path: ${{ runner.temp }}/coduo-smoke/
           if-no-files-found: error
           retention-days: 3
