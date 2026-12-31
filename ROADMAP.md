@@ -175,32 +175,36 @@ sandbox, not a converted campaign mission.
 3. The original pointers are stored in CoDUO-owned level fields.
 4. The script replaces only `level.callbackPlayerConnect` and
    `level.callbackPlayerDisconnect` with thin wrappers.
-5. The connect wrapper starts a separate player thread waiting for the
-   player's `begin` event, then calls the original gametype callback.
-6. When `begin` arrives, the separate thread registers the player once.
+5. The connect wrapper registers the incoming player once at connect-callback
+   entry, then starts a short delayed state announcement for that player.
+6. The wrapper calls the saved original gametype callback immediately, leaving
+   its `begin` wait and standard team/weapon menu handling untouched.
 7. The disconnect wrapper calls the original gametype handler and removes the
    player from the shared count if that player was registered.
 8. The server updates the shared `Rally the Squad` objective state and uses
    `iprintlnbold` to broadcast state transitions to all players.
 
-The separate `begin` waiter is important: the stock UO gametype connect
-handler waits for `begin` and then continues processing normal menus. Our
-player counter must not be placed after a direct call to that long-running
-handler.
+The stock UO connect handler can wait for `begin` and then continue processing
+normal menus. Our wrapper therefore does not install a second `begin` waiter
+and does not put registration after a direct call to that long-running handler.
+It counts the accepted connect callback, while separate lifecycle work in a
+later milestone will distinguish connecting, begun, spawned, and active players.
 
 ### Current 0.1.0 objective
 
 **Rally the Squad**
 
 - Initial state: waiting for two players.
-- When the second registered player begins: objective becomes complete.
-- When the active count drops below two: objective returns to paused/waiting.
+- When the second player reaches the connect callback: objective becomes complete.
+- When the connection count drops below two: objective returns to paused/waiting.
 - The objective state is stored on the server in a level variable.
 - State transitions are broadcast to all clients in the session.
 
-This is a technical vertical slice to prove player lifecycle hooks and a
-shared server-owned objective. It is not yet a campaign objective with a
-world trigger.
+This is a technical vertical slice to prove player connection/disconnection
+hooks and a shared server-owned objective. The count currently reflects
+connections reaching the gametype callback, not proof that each client has
+finished loading or spawned. It is not yet a campaign objective with a world
+trigger.
 
 ### Current implementation status
 
@@ -213,7 +217,7 @@ world trigger.
 | `mp_foy` map-script entry point | Added |
 | Original connect callback preservation | Implemented in script |
 | Original disconnect callback preservation | Implemented in script |
-| Player registration after `begin` | Implemented in script |
+| Player registration at connect-callback entry | Implemented in script |
 | Disconnect roster decrement | Implemented in script |
 | Shared two-player readiness objective | Implemented in script |
 | GSC retail compilation | Not yet verified |
@@ -250,8 +254,10 @@ milestone gate is an actual UO 1.51 test.
 
 - [x] Wait for stock gametype connect/disconnect callback pointers.
 - [x] Preserve original connect and disconnect callbacks.
-- [x] Start player tracking on the player's `begin` event.
+- [x] Register each incoming player once at connect-callback entry.
+- [x] Keep the stock `begin` waiter and menu handler untouched.
 - [x] Avoid duplicate player registration.
+- [x] Replay the current objective state after a short delay for a joining client.
 - [x] Track disconnects for registered players.
 - [x] Keep one authoritative server-side player count.
 - [x] Add the shared `Rally the Squad` objective.
@@ -279,7 +285,7 @@ No campaign support is claimed at this milestone.
 - [ ] Test a stock host with the mod installed and a stock client without
   custom client code.
 - [ ] Test two, three, and four clients.
-- [ ] Test connect-before-begin disconnects.
+- [ ] Test a client that disconnects before `begin` and confirm the roster does not leak.
 - [ ] Test reconnect after a normal disconnect.
 - [ ] Test map restart and map rotation.
 - [ ] Test relevant UO 1.51 server gametypes, beginning with Deathmatch.
@@ -409,9 +415,10 @@ A pass at one level does not imply a pass at the next level.
 6. Confirm the callback-install message appears.
 7. Connect one client; confirm the squad is waiting for a second player.
 8. Connect a second client; confirm both receive the completion message.
-9. Connect more clients up to four; check that the objective remains complete.
-10. Disconnect one client; confirm the objective pauses for everyone.
-11. Confirm normal team/weapon menus and ordinary multiplayer gameplay still
+9. Confirm stock team/weapon menus still appear normally (the CoDUO wrapper must not consume the stock `begin` event).
+10. Connect more clients up to four; check that the objective remains complete.
+11. Disconnect one client; confirm the objective pauses for everyone.
+12. Confirm normal team/weapon menus and ordinary multiplayer gameplay still
     work.
 
 Do not overwrite retail PK3 files. Do not use proprietary assets from the game
